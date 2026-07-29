@@ -1,34 +1,67 @@
-# Gradle files
-.gradle/
-build/
+# Environment
+.env
+.env.local
+*.env.local
 
-# Local configuration file (sdk path, etc)
-local.properties
+# OS
+.DS_Store
+Thumbs.db
 
-# Log/OS Files
-*.log
-
-# Android Studio generated files and folders
-captures/
-.externalNativeBuild/
-.cxx/
-*.aab
-*.apk
-output-metadata.json
-
-# IntelliJ
-*.iml
+# IDE
+.vscode/
 .idea/
-misc.xml
-deploymentTargetDropDown.xml
-render.experimental.xml
+*.swp
+*.swo
+*.iml
 
-# Keystore files
-*.jks
-*.keystore
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.dll
+*.exe
+*.pdb
+TestResults/
+*.nupkg
+*.snupkg
 
-# Google Services (e.g. APIs or Firebase)
-google-services.json
+# Flutter / Dart
+mobile/.dart_tool/
+mobile/.packages
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/build/
+mobile/.pub-cache/
+mobile/.pub/
+mobile/pubspec.lock
+mobile/**/Generated.xcconfig
+mobile/**/flutter_export_environment.sh
 
-# Android Profiling
-*.hprof
+# Android
+mobile/**/local.properties
+mobile/**/*.jks
+mobile/**/*.keystore
+mobile/**/google-services.json
+mobile/**/.gradle/
+mobile/**/captures/
+mobile/**/*.apk
+mobile/**/*.aab
+
+# iOS
+mobile/**/Pods/
+mobile/**/.symlinks/
+mobile/**/DerivedData/
+mobile/**/xcuserdata/
+
+# Logs
+*.log
+logs/
+
+# Docker
+docker-data/
+
+# Coverage
+coverage/
+lcov.info

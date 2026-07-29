@@ -1,0 +1,226 @@
+using HousingApp.Domain.Entities;
+using HousingApp.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace HousingApp.Infrastructure.Data.Configurations;
+
+public class UserConfiguration : IEntityTypeConfiguration<User>
+{
+    public void Configure(EntityTypeBuilder<User> builder)
+    {
+        builder.ToTable("users");
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => x.Email).IsUnique();
+        builder.HasIndex(x => x.UniversityUserId).IsUnique();
+        builder.Property(x => x.Email).HasMaxLength(256).IsRequired();
+        builder.Property(x => x.UniversityUserId).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Role).HasConversion<string>().HasMaxLength(32);
+    }
+}
+
+public class ResidenceHallConfiguration : IEntityTypeConfiguration<ResidenceHall>
+{
+    public void Configure(EntityTypeBuilder<ResidenceHall> builder)
+    {
+        builder.ToTable("residence_halls");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Campus).HasMaxLength(200).IsRequired();
+    }
+}
+
+public class SectionConfiguration : IEntityTypeConfiguration<Section>
+{
+    public void Configure(EntityTypeBuilder<Section> builder)
+    {
+        builder.ToTable("sections");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Name).HasMaxLength(100).IsRequired();
+        builder.HasOne(x => x.ResidenceHall).WithMany(x => x.Sections).HasForeignKey(x => x.ResidenceHallId);
+    }
+}
+
+public class HousingAssignmentConfiguration : IEntityTypeConfiguration<HousingAssignment>
+{
+    public void Configure(EntityTypeBuilder<HousingAssignment> builder)
+    {
+        builder.ToTable("housing_assignments");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.HasIndex(x => new { x.UserId, x.Status });
+        builder.HasOne(x => x.User).WithMany(x => x.HousingAssignments).HasForeignKey(x => x.UserId);
+        builder.HasOne(x => x.Section).WithMany(x => x.HousingAssignments).HasForeignKey(x => x.SectionId);
+    }
+}
+
+public class StaffAssignmentConfiguration : IEntityTypeConfiguration<StaffAssignment>
+{
+    public void Configure(EntityTypeBuilder<StaffAssignment> builder)
+    {
+        builder.ToTable("staff_assignments");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.HasIndex(x => new { x.UserId, x.Status });
+        builder.HasOne(x => x.User).WithMany(x => x.StaffAssignments).HasForeignKey(x => x.UserId);
+        builder.HasOne(x => x.ResidenceHall).WithMany(x => x.StaffAssignments).HasForeignKey(x => x.ResidenceHallId);
+        builder.HasOne(x => x.Section).WithMany(x => x.StaffAssignments).HasForeignKey(x => x.SectionId);
+    }
+}
+
+public class SupplyItemConfiguration : IEntityTypeConfiguration<SupplyItem>
+{
+    public void Configure(EntityTypeBuilder<SupplyItem> builder)
+    {
+        builder.ToTable("supply_items");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+    }
+}
+
+public class SupplyRequestConfiguration : IEntityTypeConfiguration<SupplyRequest>
+{
+    public void Configure(EntityTypeBuilder<SupplyRequest> builder)
+    {
+        builder.ToTable("supply_requests");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.HasOne(x => x.Student).WithMany(x => x.SupplyRequests).HasForeignKey(x => x.StudentId);
+        builder.HasOne(x => x.Section).WithMany(x => x.SupplyRequests).HasForeignKey(x => x.SectionId);
+    }
+}
+
+public class SupplyRequestItemConfiguration : IEntityTypeConfiguration<SupplyRequestItem>
+{
+    public void Configure(EntityTypeBuilder<SupplyRequestItem> builder)
+    {
+        builder.ToTable("supply_request_items");
+        builder.HasKey(x => x.Id);
+        builder.HasOne(x => x.SupplyRequest).WithMany(x => x.Items).HasForeignKey(x => x.SupplyRequestId);
+        builder.HasOne(x => x.SupplyItem).WithMany(x => x.SupplyRequestItems).HasForeignKey(x => x.SupplyItemId);
+    }
+}
+
+public class TaskItemConfiguration : IEntityTypeConfiguration<TaskItem>
+{
+    public void Configure(EntityTypeBuilder<TaskItem> builder)
+    {
+        builder.ToTable("tasks");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Title).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.Priority).HasConversion<string>().HasMaxLength(32);
+        builder.HasOne(x => x.AssignedToUser).WithMany(x => x.AssignedTasks).HasForeignKey(x => x.AssignedToUserId);
+        builder.HasOne(x => x.CreatedByUser).WithMany(x => x.CreatedTasks).HasForeignKey(x => x.CreatedByUserId);
+    }
+}
+
+public class EquipmentConfiguration : IEntityTypeConfiguration<Equipment>
+{
+    public void Configure(EntityTypeBuilder<Equipment> builder)
+    {
+        builder.ToTable("equipment");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.AssetTag).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.QRCodeValue).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.RowVersion).IsRowVersion();
+        builder.HasIndex(x => x.AssetTag).IsUnique();
+        builder.HasOne(x => x.ResidenceHall).WithMany(x => x.Equipment).HasForeignKey(x => x.ResidenceHallId);
+        builder.HasOne(x => x.Section).WithMany(x => x.Equipment).HasForeignKey(x => x.SectionId);
+    }
+}
+
+public class EquipmentCheckoutConfiguration : IEntityTypeConfiguration<EquipmentCheckout>
+{
+    public void Configure(EntityTypeBuilder<EquipmentCheckout> builder)
+    {
+        builder.ToTable("equipment_checkouts");
+        builder.HasKey(x => x.Id);
+        builder.HasOne(x => x.Equipment).WithMany(x => x.Checkouts).HasForeignKey(x => x.EquipmentId);
+        builder.HasOne(x => x.Borrower).WithMany().HasForeignKey(x => x.BorrowerId);
+    }
+}
+
+public class AnnouncementConfiguration : IEntityTypeConfiguration<Announcement>
+{
+    public void Configure(EntityTypeBuilder<Announcement> builder)
+    {
+        builder.ToTable("announcements");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Title).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.AudienceType).HasConversion<string>().HasMaxLength(32);
+        builder.HasOne(x => x.Author).WithMany(x => x.Announcements).HasForeignKey(x => x.AuthorId);
+    }
+}
+
+public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
+{
+    public void Configure(EntityTypeBuilder<Conversation> builder)
+    {
+        builder.ToTable("conversations");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Type).HasConversion<string>().HasMaxLength(32);
+        builder.HasOne(x => x.Section).WithMany(x => x.Conversations).HasForeignKey(x => x.SectionId);
+    }
+}
+
+public class ConversationMemberConfiguration : IEntityTypeConfiguration<ConversationMember>
+{
+    public void Configure(EntityTypeBuilder<ConversationMember> builder)
+    {
+        builder.ToTable("conversation_members");
+        builder.HasKey(x => new { x.ConversationId, x.UserId });
+        builder.HasOne(x => x.Conversation).WithMany(x => x.Members).HasForeignKey(x => x.ConversationId);
+        builder.HasOne(x => x.User).WithMany(x => x.ConversationMembers).HasForeignKey(x => x.UserId);
+    }
+}
+
+public class MessageConfiguration : IEntityTypeConfiguration<Message>
+{
+    public void Configure(EntityTypeBuilder<Message> builder)
+    {
+        builder.ToTable("messages");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Body).HasMaxLength(4000).IsRequired();
+        builder.HasOne(x => x.Conversation).WithMany(x => x.Messages).HasForeignKey(x => x.ConversationId);
+        builder.HasOne(x => x.Sender).WithMany(x => x.Messages).HasForeignKey(x => x.SenderId);
+    }
+}
+
+public class NotificationPreferenceConfiguration : IEntityTypeConfiguration<NotificationPreference>
+{
+    public void Configure(EntityTypeBuilder<NotificationPreference> builder)
+    {
+        builder.ToTable("notification_preferences");
+        builder.HasKey(x => x.UserId);
+        builder.HasOne(x => x.User).WithOne(x => x.NotificationPreference).HasForeignKey<NotificationPreference>(x => x.UserId);
+    }
+}
+
+public class AuditEventConfiguration : IEntityTypeConfiguration<AuditEvent>
+{
+    public void Configure(EntityTypeBuilder<AuditEvent> builder)
+    {
+        builder.ToTable("audit_events");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Action).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.ResourceType).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.Result).HasConversion<string>().HasMaxLength(32);
+        builder.HasIndex(x => x.Timestamp);
+    }
+}
+
+public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
+{
+    public void Configure(EntityTypeBuilder<RefreshToken> builder)
+    {
+        builder.ToTable("refresh_tokens");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.TokenHash).HasMaxLength(128).IsRequired();
+        builder.HasIndex(x => x.TokenHash).IsUnique();
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId);
+    }
+}

@@ -1,0 +1,42 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: findmyra-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-housing_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_local_env}
+      POSTGRES_DB: ${POSTGRES_DB:-housing_app}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-housing_dev} -d ${POSTGRES_DB:-housing_app}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: findmyra-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: ${ConnectionStrings__DefaultConnection:-Host=postgres;Port=5432;Database=housing_app;Username=housing_dev;Password=change_me_in_local_env}
+      JWT__Issuer: ${JWT__Issuer:-FindMyRA-Dev}
+      JWT__Audience: ${JWT__Audience:-FindMyRA-Mobile}
+      JWT__SigningKey: ${JWT__SigningKey:-development-signing-key-min-32-chars-long!!}
+      JWT__AccessTokenMinutes: ${JWT__AccessTokenMinutes:-15}
+      JWT__RefreshTokenDays: ${JWT__RefreshTokenDays:-7}
+    ports:
+      - "${API_PORT:-8080}:8080"
+
+volumes:
+  postgres_data:
