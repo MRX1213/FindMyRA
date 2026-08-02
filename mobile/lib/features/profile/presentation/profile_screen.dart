@@ -59,10 +59,10 @@ class ProfileScreen extends ConsumerWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
-          ListTile(
-            title: const Text('Notification preferences'),
-            subtitle: const Text('Placeholder — preferences API coming soon'),
-            leading: const Icon(Icons.notifications_outlined),
+          const ListTile(
+            title: Text('Notification preferences'),
+            subtitle: Text('Placeholder — preferences API coming soon'),
+            leading: Icon(Icons.notifications_outlined),
           ),
           const SizedBox(height: 24),
           FilledButton.icon(

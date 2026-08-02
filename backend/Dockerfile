@@ -7,7 +7,7 @@ COPY src/HousingApp.Application/HousingApp.Application.csproj src/HousingApp.App
 COPY src/HousingApp.Infrastructure/HousingApp.Infrastructure.csproj src/HousingApp.Infrastructure/
 COPY src/HousingApp.Api/HousingApp.Api.csproj src/HousingApp.Api/
 
-RUN dotnet restore HousingApp.sln
+RUN dotnet restore src/HousingApp.Api/HousingApp.Api.csproj
 
 COPY src/ src/
 RUN dotnet publish src/HousingApp.Api/HousingApp.Api.csproj -c Release -o /app/publish /p:UseAppHost=false
