@@ -28,6 +28,7 @@ public class ResidenceHallConfiguration : IEntityTypeConfiguration<ResidenceHall
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Campus).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.ResidentialCommunity).HasMaxLength(100);
     }
 }
 
@@ -86,6 +87,7 @@ public class SupplyRequestConfiguration : IEntityTypeConfiguration<SupplyRequest
         builder.ToTable("supply_requests");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.Notes).HasMaxLength(500);
         builder.HasOne(x => x.Student).WithMany(x => x.SupplyRequests).HasForeignKey(x => x.StudentId);
         builder.HasOne(x => x.Section).WithMany(x => x.SupplyRequests).HasForeignKey(x => x.SectionId);
     }
@@ -163,7 +165,12 @@ public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
         builder.ToTable("conversations");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Type).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.Title).HasMaxLength(200);
         builder.HasOne(x => x.Section).WithMany(x => x.Conversations).HasForeignKey(x => x.SectionId);
+        builder.HasOne(x => x.CreatedByUser).WithMany(x => x.CreatedConversations).HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(x => x.LimitedRaCreatorUserId)
+            .IsUnique()
+            .HasFilter("\"LimitedRaCreatorUserId\" IS NOT NULL AND \"IsActive\" = TRUE");
     }
 }
 

@@ -16,20 +16,32 @@ public class AssignmentAuthorizationService : IAssignmentAuthorizationService
         _dbContext = dbContext;
     }
 
-    public Task<bool> HasActiveStudentAssignmentAsync(Guid userId, Guid sectionId, CancellationToken cancellationToken = default) =>
-        _dbContext.HousingAssignmentsSet.AnyAsync(
-            a => a.UserId == userId && a.SectionId == sectionId && a.Status == AssignmentStatus.Active && IsCurrentlyActive(a.StartsAt, a.EndsAt),
+    public Task<bool> HasActiveStudentAssignmentAsync(Guid userId, Guid sectionId, CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return _dbContext.HousingAssignmentsSet.AnyAsync(
+            a => a.UserId == userId && a.SectionId == sectionId && a.Status == AssignmentStatus.Active &&
+                 a.StartsAt <= now && (a.EndsAt == null || a.EndsAt > now),
             cancellationToken);
+    }
 
-    public Task<bool> HasActiveRaSectionAssignmentAsync(Guid userId, Guid sectionId, CancellationToken cancellationToken = default) =>
-        _dbContext.StaffAssignmentsSet.AnyAsync(
-            a => a.UserId == userId && a.SectionId == sectionId && a.Status == AssignmentStatus.Active && IsCurrentlyActive(a.StartsAt, a.EndsAt),
+    public Task<bool> HasActiveRaSectionAssignmentAsync(Guid userId, Guid sectionId, CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return _dbContext.StaffAssignmentsSet.AnyAsync(
+            a => a.UserId == userId && a.SectionId == sectionId && a.Status == AssignmentStatus.Active &&
+                 a.StartsAt <= now && (a.EndsAt == null || a.EndsAt > now),
             cancellationToken);
+    }
 
-    public Task<bool> HasActiveRdResidenceHallAccessAsync(Guid userId, Guid residenceHallId, CancellationToken cancellationToken = default) =>
-        _dbContext.StaffAssignmentsSet.AnyAsync(
-            a => a.UserId == userId && a.ResidenceHallId == residenceHallId && a.Status == AssignmentStatus.Active && IsCurrentlyActive(a.StartsAt, a.EndsAt),
+    public Task<bool> HasActiveRdResidenceHallAccessAsync(Guid userId, Guid residenceHallId, CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return _dbContext.StaffAssignmentsSet.AnyAsync(
+            a => a.UserId == userId && a.ResidenceHallId == residenceHallId && a.Status == AssignmentStatus.Active &&
+                 a.StartsAt <= now && (a.EndsAt == null || a.EndsAt > now),
             cancellationToken);
+    }
 
     public async Task<bool> CanAccessSectionAsync(Guid userId, UserRole role, Guid sectionId, CancellationToken cancellationToken = default)
     {
@@ -67,44 +79,60 @@ public class AssignmentAuthorizationService : IAssignmentAuthorizationService
 
     public async Task<bool> CanAccessConversationAsync(Guid userId, UserRole role, Guid conversationId, CancellationToken cancellationToken = default)
     {
-        if (role == UserRole.HousingAdmin)
+        var conversation = await _dbContext.ConversationsSet
+            .AsNoTracking()
+            .Where(c => c.Id == conversationId && c.IsActive)
+            .Select(c => new { c.SectionId, c.Type })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (conversation is null)
         {
-            return true;
+            return false;
         }
 
         var isMember = await _dbContext.ConversationMembersSet.AnyAsync(
             m => m.ConversationId == conversationId && m.UserId == userId && m.LeftAt == null,
             cancellationToken);
+        if (conversation.Type != ConversationType.SectionGroup)
+        {
+            return isMember;
+        }
 
-        if (isMember)
+        if (role == UserRole.HousingAdmin)
         {
             return true;
         }
 
-        var conversation = await _dbContext.ConversationsSet
-            .AsNoTracking()
-            .Select(c => new { c.Id, c.SectionId, c.Type })
-            .FirstOrDefaultAsync(c => c.Id == conversationId, cancellationToken);
-
-        if (conversation?.SectionId is null)
+        if (conversation.SectionId is not { } sectionId)
         {
             return false;
         }
 
-        return await CanAccessSectionAsync(userId, role, conversation.SectionId.Value, cancellationToken);
+        return role switch
+        {
+            UserRole.RD => await CanAccessSectionAsync(userId, role, sectionId, cancellationToken),
+            UserRole.Student or UserRole.RA => isMember &&
+                await CanAccessSectionAsync(userId, role, sectionId, cancellationToken),
+            _ => false
+        };
     }
 
-    public Task<Guid?> GetActiveStudentSectionIdAsync(Guid userId, CancellationToken cancellationToken = default) =>
-        _dbContext.HousingAssignmentsSet
-            .Where(a => a.UserId == userId && a.Status == AssignmentStatus.Active && IsCurrentlyActive(a.StartsAt, a.EndsAt))
+    public Task<Guid?> GetActiveStudentSectionIdAsync(Guid userId, CancellationToken cancellationToken = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return _dbContext.HousingAssignmentsSet
+            .Where(a => a.UserId == userId && a.Status == AssignmentStatus.Active &&
+                        a.StartsAt <= now && (a.EndsAt == null || a.EndsAt > now))
             .OrderByDescending(a => a.StartsAt)
             .Select(a => (Guid?)a.SectionId)
             .FirstOrDefaultAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<Guid>> GetActiveRaSectionIdsAsync(Guid userId, CancellationToken cancellationToken = default)
     {
+        var now = DateTimeOffset.UtcNow;
         return await _dbContext.StaffAssignmentsSet
-            .Where(a => a.UserId == userId && a.SectionId != null && a.Status == AssignmentStatus.Active && IsCurrentlyActive(a.StartsAt, a.EndsAt))
+            .Where(a => a.UserId == userId && a.SectionId != null && a.Status == AssignmentStatus.Active &&
+                        a.StartsAt <= now && (a.EndsAt == null || a.EndsAt > now))
             .Select(a => a.SectionId!.Value)
             .Distinct()
             .ToListAsync(cancellationToken);
@@ -112,8 +140,10 @@ public class AssignmentAuthorizationService : IAssignmentAuthorizationService
 
     public async Task<IReadOnlyList<Guid>> GetActiveRdResidenceHallIdsAsync(Guid userId, CancellationToken cancellationToken = default)
     {
+        var now = DateTimeOffset.UtcNow;
         return await _dbContext.StaffAssignmentsSet
-            .Where(a => a.UserId == userId && a.Status == AssignmentStatus.Active && IsCurrentlyActive(a.StartsAt, a.EndsAt))
+            .Where(a => a.UserId == userId && a.Status == AssignmentStatus.Active &&
+                        a.StartsAt <= now && (a.EndsAt == null || a.EndsAt > now))
             .Select(a => a.ResidenceHallId)
             .Distinct()
             .ToListAsync(cancellationToken);
@@ -121,21 +151,19 @@ public class AssignmentAuthorizationService : IAssignmentAuthorizationService
 
     private Task<bool> HasRdSectionAccessAsync(Guid userId, Guid sectionId, CancellationToken cancellationToken)
     {
+        var now = DateTimeOffset.UtcNow;
         return _dbContext.SectionsSet
             .Where(s => s.Id == sectionId)
             .Join(
-                _dbContext.StaffAssignmentsSet.Where(a => a.UserId == userId && a.Status == AssignmentStatus.Active && IsCurrentlyActive(a.StartsAt, a.EndsAt)),
+                _dbContext.StaffAssignmentsSet.Where(a =>
+                    a.UserId == userId && a.Status == AssignmentStatus.Active &&
+                    a.StartsAt <= now && (a.EndsAt == null || a.EndsAt > now)),
                 section => section.ResidenceHallId,
                 assignment => assignment.ResidenceHallId,
                 (_, _) => true)
             .AnyAsync(cancellationToken);
     }
 
-    private static bool IsCurrentlyActive(DateTimeOffset startsAt, DateTimeOffset? endsAt)
-    {
-        var now = DateTimeOffset.UtcNow;
-        return startsAt <= now && (endsAt is null || endsAt > now);
-    }
 }
 
 public class AuditService : IAuditService

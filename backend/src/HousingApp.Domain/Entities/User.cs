@@ -20,6 +20,7 @@ public class User
     public ICollection<TaskItem> CreatedTasks { get; set; } = [];
     public ICollection<Announcement> Announcements { get; set; } = [];
     public ICollection<ConversationMember> ConversationMembers { get; set; } = [];
+    public ICollection<Conversation> CreatedConversations { get; set; } = [];
     public ICollection<Message> Messages { get; set; } = [];
     public NotificationPreference? NotificationPreference { get; set; }
     public ICollection<AuditEvent> AuditEvents { get; set; } = [];

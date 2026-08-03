@@ -17,6 +17,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
     {
+        builder.UseSetting("RateLimit:PermitLimit", "10000");
         builder.ConfigureServices(services =>
         {
             var descriptor = services.SingleOrDefault(d => d.ServiceType == typeof(DbContextOptions<HousingDbContext>));
@@ -28,6 +29,15 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.AddDbContext<HousingDbContext>(options =>
                 options.UseInMemoryDatabase(_databaseName));
 
+            var timeProviderDescriptor = services.SingleOrDefault(d => d.ServiceType == typeof(TimeProvider));
+            if (timeProviderDescriptor is not null)
+            {
+                services.Remove(timeProviderDescriptor);
+            }
+
+            services.AddSingleton<TimeProvider>(
+                new FixedTimeProvider(new DateTimeOffset(2026, 7, 31, 12, 0, 0, TimeSpan.Zero)));
+
             var sp = services.BuildServiceProvider();
             using var scope = sp.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
@@ -35,6 +45,11 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             DevelopmentSeedData.Seed(db);
         });
     }
+}
+
+internal sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => utcNow;
 }
 
 public static class TestAuthHelper

@@ -87,17 +87,17 @@ flutter test
 
 ## Development authentication
 
-**Development only.** The mobile app lists seeded users from `GET /api/v1/auth/dev/login`.
+**Development only.** The mobile app lists seeded users from `GET /api/v1/auth/dev/users`.
 
-Seeded roles:
+Seeded housing follows the Pitt–Bradford residential layout. Building names are display data only; authorization continues to use hall, section, housing-assignment, and staff-assignment IDs.
 
-| Role | Display name | Email |
-|------|--------------|-------|
-| HousingAdmin | Dev Housing Admin | dev.admin@example.edu |
-| RD | Dev Resident Director | dev.rd@example.edu |
-| RA | Dev RA North A | dev.ra.northa@example.edu |
-| RA | Dev RA South B | dev.ra.southb@example.edu |
-| Student | Dev Student One–Six | dev.student1@example.edu … dev.student6@example.edu |
+| Residential community | Residence halls / areas | RA coverage |
+|------|--------------|------------|
+| First Year Quad | Howard L. Fesenmyer House; Livingston Alexander House | Each hall has floors 1–3 with separate North- and South-side RAs (12 RAs) |
+| Central Park | Ernest Hemingway, Herman Melville, T.S. Eliot, and Gertrude Stein townhouse areas; Lester and Barbara Rice House; Sarah B. Dorn House | One RA per townhouse area, plus one RA per floor in Rice and Dorn (10 RAs) |
+| The North Side | Reed-Coit, F. Scott Fitzgerald, Willa Cather, James Baldwin, and William Faulkner houses | One RA per floor: three floors in Reed-Coit, Fitzgerald, and Cather; two in Baldwin and Faulkner (13 RAs) |
+
+The development seed exposes one Housing Admin, exactly three community RDs, and 35 section RAs. Six development students are distributed across representative coverage sections. Seed repair is idempotent, so existing Development databases receive the same halls, coverage sections, staff accounts, and active assignments on startup.
 
 Authentication uses short-lived JWT access tokens and rotating refresh tokens. Tokens are stored in Flutter Secure Storage on device.
 
@@ -109,16 +109,18 @@ Completed in this milestone:
 
 - Monorepo structure, Docker Compose, PostgreSQL
 - Domain entities and EF Core initial migration
-- Development seed data
+- Development seed data for the Pitt–Bradford residence layout
 - JWT dev authentication and `/api/v1/users/me`
 - Relationship-based authorization infrastructure
+- Assignment-scoped supply requests and RA fulfillment
+- REST direct and section-group chat, including RA/RD roster management
 - Authorization unit and integration tests
-- Flutter dev login screen and role-aware placeholder navigation
+- Flutter role-aware request and communication workflows
 - Swagger and health check endpoint
 
 Not yet implemented:
 
-- Full supply request workflows
+- Remaining supply-request status transitions and administrative workflows
 - Equipment checkout
 - Announcements CRUD
 - SignalR messaging

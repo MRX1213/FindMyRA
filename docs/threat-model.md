@@ -59,3 +59,9 @@
 **Risk:** Development JWT keys or database passwords committed or shared.
 
 **Mitigations:** `.env.example` only; environment-injected secrets; production secret store required before deployment.
+
+## 11. SQL injection through request fields
+
+**Risk:** A malicious student submits quotes, comments, stacked statements, or time-delay expressions through supply-request notes or item identifiers.
+
+**Mitigations:** Request identifiers and quantities bind to typed DTO fields; all database access uses EF Core LINQ and parameterized commands; no request data is concatenated into SQL. Notes are line-ending-normalized, bounded to 500 characters in both API and schema, and rejected when they contain unsafe control characters. SQL-looking text remains inert literal data, verified by automated payload tests.

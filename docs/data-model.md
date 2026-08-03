@@ -1,14 +1,14 @@
 # Data model
 
-Initial PostgreSQL schema supports one university with multiple halls, sections, and time-bounded assignments.
+Initial PostgreSQL schema supports one university with residential communities, physical halls, RA coverage sections, and time-bounded assignments.
 
 ## Core identity and housing
 
 | Entity | Purpose |
 |--------|---------|
 | `User` | Platform user with role and university identifier |
-| `ResidenceHall` | Physical hall with campus |
-| `Section` | RA/student section within a hall |
+| `ResidenceHall` | Physical hall/area with campus and residential-community grouping |
+| `Section` | RA/student coverage area within a hall (for example, floor/side or townhouse area) |
 | `HousingAssignment` | Time-bounded student-to-section assignment |
 | `StaffAssignment` | Time-bounded RA/RD hall or section assignment |
 
@@ -26,6 +26,8 @@ Students do **not** store a permanent `SectionId` on the user record.
 | `EquipmentCheckout` | Checkout/return history |
 
 `Equipment` uses optimistic concurrency via row version to prevent double checkout.
+
+Supply requests enforce catalog quantities (including a 10-roll Toilet Paper maximum in Development) and an account-wide submission quota of one request per UTC calendar day and two requests per ISO week. PostgreSQL serializes quota checks per student with a transaction-scoped advisory lock so concurrent submissions cannot bypass the limits.
 
 ## Communication
 

@@ -10,21 +10,24 @@
 ## Milestone 2 — Housing and requests
 
 - [ ] Housing and staff assignment management APIs
-- [ ] Supply request create/list/status transitions
-- [ ] RA task generation from submitted requests
-- [ ] Mobile request flows connected to API
+- [x] Supply request catalog, create, and assignment-scoped list APIs
+- [ ] Supply request status transitions and RA task generation
+- [x] Mobile supplies form connected to the API
+- [x] Separate mobile vacuum-request layout scaffold
 
 ## Milestone 3 — Equipment and announcements
 
-- [ ] Equipment checkout with concurrency control
+- [ ] Vacuum/equipment reservation API and checkout concurrency control
 - [ ] Announcement create/list by audience
 - [ ] RD hall dashboards (read paths)
 
 ## Milestone 4 — Messaging
 
-- [ ] Conversation REST endpoints
+- [x] Membership-scoped conversation and message REST endpoints
+- [x] RA-owned group creation (one active group maximum), RD unlimited in-hall creation, and assignment-scoped membership controls
 - [ ] SignalR hub with authorization
-- [ ] Mobile chat UI
+- [x] Mobile conversation list, threads, and text composer
+- [x] Mobile RA/RD group creation and eligible-student roster management
 
 ## Milestone 5 — Administration and hardening
 

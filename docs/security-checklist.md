@@ -20,10 +20,14 @@
 - [x] Standard error responses without stack traces
 - [x] Global exception handling middleware
 - [x] Rate limiting infrastructure
-- [x] Request body size limits
+- [x] Request body size limits, including a 16 KiB limit on supply-request creation
 - [x] Pagination limits
-- [x] Explicit request DTOs
-- [x] Parameterized queries via EF Core
+- [x] Explicit request DTOs with typed UUID and integer fields
+- [x] Parameterized queries via EF Core; no user input is concatenated into SQL
+- [x] Supply-note normalization, 500-character API/database bounds, and unsafe control-character rejection
+- [x] Mobile note-entry filtering mirrors server control-character rules; backend validation remains authoritative
+- [x] Supply-note schema migration preflights legacy oversized rows instead of silently truncating data
+- [x] Regression tests for common SQL-injection payloads against request creation
 
 ## Privacy
 

@@ -4,7 +4,8 @@ import 'package:findmyra_mobile/core/theme/app_theme_mode.dart';
 import 'package:findmyra_mobile/shared/models/auth_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-final appConfigProvider = Provider<AppConfig>((ref) => AppConfig.fromEnvironment());
+final appConfigProvider =
+    Provider<AppConfig>((ref) => AppConfig.fromEnvironment());
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   return AuthRepository(config: ref.watch(appConfigProvider));
@@ -79,7 +80,8 @@ class AuthController extends StateNotifier<AuthState> {
       state = state.copyWith(
         isLoading: false,
         isAuthenticated: false,
-        errorMessage: 'Development login failed. Check that the API is running.',
+        errorMessage:
+            'Development login failed. Check that the API is running.',
       );
     }
   }
@@ -100,7 +102,7 @@ final devUsersProvider = FutureProvider<List<DevUser>>((ref) async {
 });
 
 class ThemeModeController extends StateNotifier<AppThemeMode> {
-  ThemeModeController() : super(AppThemeMode.system);
+  ThemeModeController() : super(AppThemeMode.light);
 
   void setMode(AppThemeMode mode) => state = mode;
 }

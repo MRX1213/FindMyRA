@@ -32,6 +32,25 @@ public static class ControllerExtensions
             StatusCode = StatusCodes.Status403Forbidden
         };
 
+    public static ActionResult ConflictError(string code, string message, HttpContext httpContext) =>
+        new ConflictObjectResult(new ApiError
+        {
+            Code = code,
+            Message = message,
+            TraceId = httpContext.TraceIdentifier
+        });
+
+    public static ActionResult TooManyRequestsError(string code, string message, HttpContext httpContext) =>
+        new ObjectResult(new ApiError
+        {
+            Code = code,
+            Message = message,
+            TraceId = httpContext.TraceIdentifier
+        })
+        {
+            StatusCode = StatusCodes.Status429TooManyRequests
+        };
+
     public static ActionResult BadRequestError(string code, string message, HttpContext httpContext) =>
         new BadRequestObjectResult(new ApiError
         {
