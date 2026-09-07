@@ -12,7 +12,10 @@ public interface IApplicationDbContext
     IQueryable<ConversationMember> ConversationMembers { get; }
     IQueryable<Section> Sections { get; }
     IQueryable<RefreshToken> RefreshTokens { get; }
+    IQueryable<EmailLoginChallenge> EmailLoginChallenges { get; }
 
     void AddRefreshToken(RefreshToken token);
+    void AddEmailLoginChallenge(EmailLoginChallenge challenge);
+    void ClearTrackedChanges();
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

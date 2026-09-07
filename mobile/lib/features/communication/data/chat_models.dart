@@ -5,6 +5,7 @@ class ChatMessage {
     required this.senderDisplayName,
     required this.senderId,
     required this.createdAt,
+    this.editedAt,
   });
 
   final String id;
@@ -12,6 +13,7 @@ class ChatMessage {
   final String senderDisplayName;
   final String senderId;
   final DateTime createdAt;
+  final DateTime? editedAt;
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
         id: json['id'] as String? ?? '',
@@ -19,6 +21,9 @@ class ChatMessage {
         senderDisplayName: json['senderDisplayName'] as String? ?? 'Resident',
         senderId: json['senderId'] as String? ?? '',
         createdAt: DateTime.parse(json['createdAt'] as String),
+        editedAt: json['editedAt'] == null
+            ? null
+            : DateTime.parse(json['editedAt'] as String),
       );
 }
 
@@ -39,13 +44,15 @@ class ConversationSummary {
   final bool canManageMembers;
   final ChatMessage? lastMessage;
 
-  bool get isGroup => type != 'Direct';
+  bool get isGroup => type != 'Direct' && type != 'RaDirect';
 
   factory ConversationSummary.fromJson(Map<String, dynamic> json) =>
       ConversationSummary(
         id: json['id'] as String,
         title: json['title'] as String? ??
-            (json['type'] == 'Direct' ? 'Direct message' : 'Group chat'),
+            (json['type'] == 'Direct' || json['type'] == 'RaDirect'
+                ? 'Direct message'
+                : 'Group chat'),
         type: json['type'] as String,
         sectionId: json['sectionId'] as String?,
         canManageMembers: json['canManageMembers'] as bool? ?? false,
@@ -105,6 +112,50 @@ class SectionGroupOptions {
       );
 }
 
+class RaOption {
+  const RaOption({required this.id, required this.displayName});
+  final String id;
+  final String displayName;
+
+  factory RaOption.fromJson(Map<String, dynamic> json) => RaOption(
+        id: json['id'] as String,
+        displayName: json['displayName'] as String,
+      );
+}
+
+class RaHallOption {
+  const RaHallOption(
+      {required this.id, required this.name, required this.eligibleRas});
+  final String id;
+  final String name;
+  final List<RaOption> eligibleRas;
+
+  factory RaHallOption.fromJson(Map<String, dynamic> json) => RaHallOption(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        eligibleRas: (json['eligibleRas'] as List<dynamic>? ?? const [])
+            .map((item) => RaOption.fromJson(item as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class RaCollaborationOptions {
+  const RaCollaborationOptions(
+      {required this.halls, required this.directTargets});
+  final List<RaHallOption> halls;
+  final List<RaOption> directTargets;
+
+  factory RaCollaborationOptions.fromJson(Map<String, dynamic> json) =>
+      RaCollaborationOptions(
+        halls: (json['halls'] as List<dynamic>? ?? const [])
+            .map((item) => RaHallOption.fromJson(item as Map<String, dynamic>))
+            .toList(),
+        directTargets: (json['directTargets'] as List<dynamic>? ?? const [])
+            .map((item) => RaOption.fromJson(item as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
 class GroupMember {
   const GroupMember({
     required this.id,
@@ -136,17 +187,20 @@ class GroupRoster {
     required this.title,
     required this.members,
     required this.eligibleStudents,
+    this.type = 'SectionGroup',
   });
 
   final String id;
-  final String sectionId;
+  final String? sectionId;
   final String title;
   final List<GroupMember> members;
   final List<GroupMember> eligibleStudents;
+  final String type;
 
   factory GroupRoster.fromJson(Map<String, dynamic> json) => GroupRoster(
         id: json['id'] as String,
-        sectionId: json['sectionId'] as String,
+        type: json['type'] as String? ?? 'SectionGroup',
+        sectionId: json['sectionId'] as String?,
         title: json['title'] as String? ?? 'Group chat',
         members: (json['members'] as List<dynamic>? ?? const [])
             .map((item) => GroupMember.fromJson(item as Map<String, dynamic>))

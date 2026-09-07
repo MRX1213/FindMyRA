@@ -1,4 +1,5 @@
 import 'package:findmyra_mobile/features/requests/data/request_models.dart';
+import 'package:findmyra_mobile/features/requests/data/task_models.dart';
 import 'package:findmyra_mobile/core/theme/pitt_colors.dart';
 import 'package:findmyra_mobile/shared/widgets/pitt_widgets.dart';
 import 'package:flutter/material.dart';
@@ -55,6 +56,164 @@ class StudentRequestsDashboard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class RaTasksDashboard extends StatefulWidget {
+  const RaTasksDashboard({
+    super.key,
+    required this.studentRequests,
+    required this.tasks,
+    required this.onComplete,
+  });
+
+  final Widget studentRequests;
+  final List<RdTaskSummary> tasks;
+  final Future<void> Function(String taskId) onComplete;
+
+  @override
+  State<RaTasksDashboard> createState() => _RaTasksDashboardState();
+}
+
+class _RaTasksDashboardState extends State<RaTasksDashboard> {
+  late List<RdTaskSummary> _tasks = List.of(widget.tasks);
+  String? _completingTaskId;
+
+  @override
+  void didUpdateWidget(covariant RaTasksDashboard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tasks != widget.tasks) _tasks = List.of(widget.tasks);
+  }
+
+  Future<void> _complete(RdTaskSummary task) async {
+    if (_completingTaskId != null || task.status == 'Completed') return;
+    setState(() => _completingTaskId = task.id);
+    try {
+      await widget.onComplete(task.id);
+      if (mounted) {
+        setState(() {
+          _tasks = [
+            for (final item in _tasks)
+              item.id == task.id
+                  ? item.copyWith(
+                      status: 'Completed', completedAt: DateTime.now())
+                  : item,
+          ];
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _completingTaskId = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        children: [
+          const PittHeroHeader(
+            eyebrow: 'Pitt Housing Staff',
+            title: 'Tasks',
+            subtitle: 'Student requests and RD follow-up tasks',
+            trailing: PittBrandMark(compact: true),
+            padding: EdgeInsets.fromLTRB(20, 18, 20, 20),
+          ),
+          const TabBar(
+            tabs: [Tab(text: 'Student Requests'), Tab(text: 'RD Tasks')],
+          ),
+          Expanded(
+            child: TabBarView(
+              children: [
+                widget.studentRequests,
+                _TaskList(
+                  tasks: _tasks,
+                  completingTaskId: _completingTaskId,
+                  onComplete: _complete,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TaskList extends StatelessWidget {
+  const _TaskList({
+    required this.tasks,
+    required this.completingTaskId,
+    required this.onComplete,
+  });
+
+  final List<RdTaskSummary> tasks;
+  final String? completingTaskId;
+  final Future<void> Function(RdTaskSummary task) onComplete;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tasks.isEmpty) {
+      return const Center(child: Text('No RD tasks are assigned to you.'));
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: tasks.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (context, index) {
+        final task = tasks[index];
+        final completed = task.status == 'Completed';
+        final isCompleting = completingTaskId == task.id;
+        return Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(task.title,
+                          style: Theme.of(context).textTheme.titleMedium),
+                    ),
+                    PittStatusPill(label: task.status),
+                  ],
+                ),
+                if (task.description.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(task.description),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        task.dueAt == null
+                            ? '${task.priority} priority'
+                            : '${task.priority} priority • Due ${task.dueAt!.month}/${task.dueAt!.day}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                    if (!completed)
+                      FilledButton.tonalIcon(
+                        onPressed: isCompleting ? null : () => onComplete(task),
+                        icon: isCompleting
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.check),
+                        label: const Text('Complete'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

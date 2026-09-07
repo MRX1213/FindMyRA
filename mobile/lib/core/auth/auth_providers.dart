@@ -86,6 +86,30 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  Future<EmailCodeChallenge> requestEmailCode(String email) =>
+      _repository.requestEmailCode(email);
+
+  Future<void> loginWithEmailCode(
+      String challengeId, String email, String code) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      await _repository.verifyEmailCode(challengeId, email, code);
+      final user = await _repository.fetchCurrentUser();
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: true,
+        currentUser: user,
+      );
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: false,
+        errorMessage: 'That code is invalid or expired. Request a new code.',
+      );
+      rethrow;
+    }
+  }
+
   Future<void> logout() async {
     await _repository.logout();
     state = const AuthState();

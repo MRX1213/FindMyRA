@@ -1,11 +1,15 @@
 using HousingApp.Application.Common.Interfaces;
 using HousingApp.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace HousingApp.Infrastructure.Data;
 
 public class HousingDbContext : DbContext, IApplicationDbContext
 {
+    private const long StudentRaProvisioningLockKey = 4_607_139_854_216_357_219L;
+    private int _studentRaConversationProvisioningSuppression;
+
     public HousingDbContext(DbContextOptions<HousingDbContext> options) : base(options)
     {
     }
@@ -28,6 +32,7 @@ public class HousingDbContext : DbContext, IApplicationDbContext
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<RefreshToken> RefreshTokensSet => Set<RefreshToken>();
+    public DbSet<EmailLoginChallenge> EmailLoginChallengesSet => Set<EmailLoginChallenge>();
 
     IQueryable<User> IApplicationDbContext.Users => UsersSet;
     IQueryable<HousingAssignment> IApplicationDbContext.HousingAssignments => HousingAssignmentsSet;
@@ -37,8 +42,156 @@ public class HousingDbContext : DbContext, IApplicationDbContext
     IQueryable<ConversationMember> IApplicationDbContext.ConversationMembers => ConversationMembersSet;
     IQueryable<Section> IApplicationDbContext.Sections => SectionsSet;
     IQueryable<RefreshToken> IApplicationDbContext.RefreshTokens => RefreshTokensSet;
+    IQueryable<EmailLoginChallenge> IApplicationDbContext.EmailLoginChallenges => EmailLoginChallengesSet;
 
     public void AddRefreshToken(RefreshToken token) => RefreshTokensSet.Add(token);
+    public void AddEmailLoginChallenge(EmailLoginChallenge challenge) => EmailLoginChallengesSet.Add(challenge);
+    public void ClearTrackedChanges() => ChangeTracker.Clear();
+
+    public IDisposable SuppressStudentRaConversationProvisioning()
+    {
+        _studentRaConversationProvisioningSuppression++;
+        return new ProvisioningSuppression(this);
+    }
+
+    public void EnsureStudentRaConversations()
+    {
+        using var transaction = BeginProvisioningTransactionIfNeeded(true);
+        try
+        {
+            AcquireStudentRaProvisioningLock(true);
+            if (StudentRaConversationProvisioner.Stage(this, DateTimeOffset.UtcNow))
+            {
+                base.SaveChanges();
+            }
+
+            transaction?.Commit();
+        }
+        catch
+        {
+            transaction?.Rollback();
+            throw;
+        }
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        var shouldProvision = acceptAllChangesOnSuccess && ShouldProvisionStudentRaConversations();
+        using var transaction = BeginProvisioningTransactionIfNeeded(shouldProvision);
+        try
+        {
+            AcquireStudentRaProvisioningLock(shouldProvision);
+            var result = base.SaveChanges(acceptAllChangesOnSuccess);
+            if (shouldProvision && StudentRaConversationProvisioner.Stage(this, DateTimeOffset.UtcNow))
+            {
+                result += base.SaveChanges(acceptAllChangesOnSuccess);
+            }
+
+            transaction?.Commit();
+            return result;
+        }
+        catch
+        {
+            transaction?.Rollback();
+            throw;
+        }
+    }
+
+    public override async Task<int> SaveChangesAsync(
+        bool acceptAllChangesOnSuccess,
+        CancellationToken cancellationToken = default)
+    {
+        var shouldProvision = acceptAllChangesOnSuccess && ShouldProvisionStudentRaConversations();
+        var transaction = await BeginProvisioningTransactionIfNeededAsync(shouldProvision, cancellationToken);
+        try
+        {
+            await AcquireStudentRaProvisioningLockAsync(shouldProvision, cancellationToken);
+            var result = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            if (shouldProvision && await StudentRaConversationProvisioner.StageAsync(
+                    this,
+                    DateTimeOffset.UtcNow,
+                    cancellationToken))
+            {
+                result += await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            }
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync(cancellationToken);
+            }
+
+            return result;
+        }
+        catch
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+            }
+
+            throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
+    }
+
+    private void AcquireStudentRaProvisioningLock(bool shouldProvision)
+    {
+        if (shouldProvision && Database.ProviderName?.Contains("Npgsql", StringComparison.Ordinal) == true)
+        {
+            Database.ExecuteSqlInterpolated($"SELECT pg_advisory_xact_lock({StudentRaProvisioningLockKey})");
+        }
+    }
+
+    private async Task AcquireStudentRaProvisioningLockAsync(
+        bool shouldProvision,
+        CancellationToken cancellationToken)
+    {
+        if (shouldProvision && Database.ProviderName?.Contains("Npgsql", StringComparison.Ordinal) == true)
+        {
+            await Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock({StudentRaProvisioningLockKey})",
+                cancellationToken);
+        }
+    }
+
+    private IDbContextTransaction? BeginProvisioningTransactionIfNeeded(bool shouldProvision) =>
+        shouldProvision && Database.IsRelational() && Database.CurrentTransaction is null
+            ? Database.BeginTransaction()
+            : null;
+
+    private async Task<IDbContextTransaction?> BeginProvisioningTransactionIfNeededAsync(
+        bool shouldProvision,
+        CancellationToken cancellationToken) =>
+        shouldProvision && Database.IsRelational() && Database.CurrentTransaction is null
+            ? await Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+    private bool ShouldProvisionStudentRaConversations() =>
+        _studentRaConversationProvisioningSuppression == 0 && ChangeTracker.Entries().Any(entry =>
+            (entry.State is EntityState.Added or EntityState.Modified or EntityState.Deleted) &&
+            entry.Entity is User or HousingAssignment or StaffAssignment);
+
+    private sealed class ProvisioningSuppression(HousingDbContext context) : IDisposable
+    {
+        private HousingDbContext? _context = context;
+
+        public void Dispose()
+        {
+            if (_context is null)
+            {
+                return;
+            }
+
+            _context._studentRaConversationProvisioningSuppression--;
+            _context = null;
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

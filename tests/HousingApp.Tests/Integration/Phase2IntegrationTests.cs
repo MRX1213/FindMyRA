@@ -588,6 +588,28 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
+    public async Task Assigned_RA_can_list_and_complete_an_RD_task()
+    {
+        using var client = await ClientForAsync(DevelopmentSeedIds.RaNorthAId);
+
+        var listResponse = await client.GetAsync("/api/v1/tasks");
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+        using var listDocument = JsonDocument.Parse(await listResponse.Content.ReadAsStringAsync());
+        var task = Assert.Single(listDocument.RootElement.EnumerateArray(), item =>
+            item.GetProperty("title").GetString() == "Inspect North A common area");
+        Assert.Equal("Open", task.GetProperty("status").GetString());
+        var taskId = task.GetProperty("id").GetGuid();
+
+        var completeResponse = await client.PutAsync(
+            $"/api/v1/tasks/{taskId}/completion",
+            content: null);
+        Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
+        using var completedDocument = JsonDocument.Parse(await completeResponse.Content.ReadAsStringAsync());
+        Assert.Equal("Completed", completedDocument.RootElement.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.String, completedDocument.RootElement.GetProperty("completedAt").ValueKind);
+    }
+
+    [Fact]
     public async Task Conversation_member_lists_and_sends_messages_in_seeded_direct_chat()
     {
         using var client = await ClientForAsync(DevelopmentSeedIds.Student1Id);
@@ -616,6 +638,101 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var invalidPageResponse = await client.GetAsync(
             $"/api/v1/conversations/{DevelopmentSeedIds.DirectConversationId}/messages?pageSize=0");
         Assert.Equal(HttpStatusCode.BadRequest, invalidPageResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task Creating_a_student_account_with_a_housing_assignment_creates_a_direct_chat_with_the_assigned_RA()
+    {
+        var studentId = await CreateStudentInSectionAsync();
+        Guid provisionedConversationId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
+            var provisionedConversation = await db.ConversationsSet
+                .Include(conversation => conversation.Members)
+                .SingleAsync(conversation =>
+                    conversation.DirectStudentId == studentId &&
+                    conversation.DirectRaId == DevelopmentSeedIds.RaNorthAId);
+            provisionedConversationId = provisionedConversation.Id;
+            Assert.True(provisionedConversation.IsActive);
+            Assert.Equal(DevelopmentSeedIds.NorthSectionAId, provisionedConversation.SectionId);
+            Assert.Equal(
+                [DevelopmentSeedIds.RaNorthAId, studentId],
+                provisionedConversation.Members
+                    .Where(member => member.LeftAt == null)
+                    .Select(member => member.UserId)
+                    .Order()
+                    .ToArray());
+
+            db.EnsureStudentRaConversations();
+            Assert.Equal(1, await db.ConversationsSet.CountAsync(conversation =>
+                conversation.DirectStudentId == studentId &&
+                conversation.DirectRaId == DevelopmentSeedIds.RaNorthAId));
+        }
+
+        using var studentClient = await ClientForAsync(studentId);
+
+        var studentListResponse = await studentClient.GetAsync("/api/v1/conversations");
+        studentListResponse.EnsureSuccessStatusCode();
+        using var studentList = JsonDocument.Parse(await studentListResponse.Content.ReadAsStringAsync());
+        var directChat = Assert.Single(studentList.RootElement.EnumerateArray(), conversation =>
+            conversation.GetProperty("type").GetString() == "Direct" &&
+            conversation.GetProperty("title").GetString() == "Dev RA Fesenmyer Floor 1 North");
+        Assert.Equal(
+            "Dev RA Fesenmyer Floor 1 North",
+            directChat.GetProperty("title").GetString());
+        var conversationId = directChat.GetProperty("id").GetGuid();
+        Assert.Equal(provisionedConversationId, conversationId);
+
+        using var raClient = await ClientForAsync(DevelopmentSeedIds.RaNorthAId);
+        var raListResponse = await raClient.GetAsync("/api/v1/conversations");
+        raListResponse.EnsureSuccessStatusCode();
+        using var raList = JsonDocument.Parse(await raListResponse.Content.ReadAsStringAsync());
+        var raChat = Assert.Single(raList.RootElement.EnumerateArray(), conversation =>
+            conversation.GetProperty("id").GetGuid() == conversationId);
+        Assert.Equal("Test Student", raChat.GetProperty("title").GetString());
+    }
+
+    [Fact]
+    public async Task Student_conversation_list_removes_a_direct_chat_when_the_RA_assignment_ends()
+    {
+        var raId = await CreateRaInNorthAAsync();
+        var studentId = await CreateStudentInSectionAsync();
+        Guid conversationId;
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
+            conversationId = await db.ConversationsSet
+                .Where(conversation => conversation.Type == ConversationType.Direct && conversation.IsActive)
+                .Where(conversation => conversation.Members.Any(member =>
+                    member.UserId == studentId && member.LeftAt == null))
+                .Where(conversation => conversation.Members.Any(member =>
+                    member.UserId == raId && member.LeftAt == null))
+                .Select(conversation => conversation.Id)
+                .SingleAsync();
+
+            using (db.SuppressStudentRaConversationProvisioning())
+            {
+                var assignment = await db.StaffAssignmentsSet.SingleAsync(item =>
+                    item.UserId == raId && item.SectionId == DevelopmentSeedIds.NorthSectionAId &&
+                    item.Status == AssignmentStatus.Active);
+                assignment.Status = AssignmentStatus.Ended;
+                assignment.EndsAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+                await db.SaveChangesAsync();
+            }
+        }
+
+        using var studentClient = await ClientForAsync(studentId);
+        var sendResponse = await studentClient.PostAsJsonAsync(
+            $"/api/v1/conversations/{conversationId}/messages",
+            new { body = "Can the former RA still see this?" });
+        Assert.Equal(HttpStatusCode.NotFound, sendResponse.StatusCode);
+
+        var response = await studentClient.GetAsync("/api/v1/conversations");
+        response.EnsureSuccessStatusCode();
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(document.RootElement.EnumerateArray(), conversation =>
+            conversation.GetProperty("id").GetGuid() == conversationId);
     }
 
     [Fact]
@@ -733,7 +850,7 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
-    public async Task First_Year_Quad_RD_can_add_the_seeded_LA_student_to_an_LA_group()
+    public async Task First_Year_Quad_RD_group_includes_all_assigned_students_on_creation()
     {
         using var client = await ClientForAsync(DevelopmentSeedIds.RdId);
         var createResponse = await client.PostAsJsonAsync("/api/v1/conversations/section-groups", new
@@ -748,17 +865,14 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var rosterResponse = await client.GetAsync($"/api/v1/conversations/{conversationId}/members");
         Assert.Equal(HttpStatusCode.OK, rosterResponse.StatusCode);
         using var rosterDocument = JsonDocument.Parse(await rosterResponse.Content.ReadAsStringAsync());
-        Assert.Contains(rosterDocument.RootElement.GetProperty("eligibleStudents").EnumerateArray(), student =>
+        Assert.Contains(rosterDocument.RootElement.GetProperty("members").EnumerateArray(), member =>
+            member.GetProperty("id").GetGuid() == DevelopmentSeedIds.Student4Id);
+        Assert.DoesNotContain(rosterDocument.RootElement.GetProperty("eligibleStudents").EnumerateArray(), student =>
             student.GetProperty("id").GetGuid() == DevelopmentSeedIds.Student4Id);
-
-        var addResponse = await client.PostAsJsonAsync(
-            $"/api/v1/conversations/{conversationId}/members",
-            new { userId = DevelopmentSeedIds.Student4Id });
-        Assert.Equal(HttpStatusCode.NoContent, addResponse.StatusCode);
     }
 
     [Fact]
-    public async Task Group_manager_can_list_current_and_eligible_student_members()
+    public async Task Group_manager_can_list_current_members_and_newly_eligible_students()
     {
         var raId = await CreateRaInNorthAAsync();
         using var client = await ClientForAsync(raId);
@@ -776,13 +890,10 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
         using var rosterDocument = JsonDocument.Parse(await rosterResponse.Content.ReadAsStringAsync());
         Assert.Contains(rosterDocument.RootElement.GetProperty("members").EnumerateArray(), member =>
             member.GetProperty("id").GetGuid() == raId && member.GetProperty("isModerator").GetBoolean());
-        Assert.Contains(rosterDocument.RootElement.GetProperty("eligibleStudents").EnumerateArray(), student =>
+        Assert.Contains(rosterDocument.RootElement.GetProperty("members").EnumerateArray(), member =>
+            member.GetProperty("id").GetGuid() == DevelopmentSeedIds.Student3Id);
+        Assert.DoesNotContain(rosterDocument.RootElement.GetProperty("eligibleStudents").EnumerateArray(), student =>
             student.GetProperty("id").GetGuid() == DevelopmentSeedIds.Student3Id);
-
-        var addResponse = await client.PostAsJsonAsync(
-            $"/api/v1/conversations/{conversationId}/members",
-            new { userId = DevelopmentSeedIds.Student3Id });
-        Assert.Equal(HttpStatusCode.NoContent, addResponse.StatusCode);
 
         var updatedResponse = await client.GetAsync($"/api/v1/conversations/{conversationId}/members");
         updatedResponse.EnsureSuccessStatusCode();
@@ -818,6 +929,43 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
         Assert.Equal(HttpStatusCode.NoContent, removeResponse.StatusCode);
         var forbiddenAfterRemoval = await studentClient.GetAsync($"/api/v1/conversations/{conversationId}/messages");
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenAfterRemoval.StatusCode);
+    }
+
+    [Fact]
+    public async Task Group_members_can_edit_only_messages_they_sent()
+    {
+        var raId = await CreateRaInNorthAAsync();
+        using var raClient = await ClientForAsync(raId);
+        var createResponse = await raClient.PostAsJsonAsync("/api/v1/conversations/section-groups", new
+        {
+            sectionId = DevelopmentSeedIds.NorthSectionAId,
+            title = "Editable messages"
+        });
+        createResponse.EnsureSuccessStatusCode();
+        using var createDocument = JsonDocument.Parse(await createResponse.Content.ReadAsStringAsync());
+        var conversationId = createDocument.RootElement.GetProperty("id").GetGuid();
+
+        using var studentClient = await ClientForAsync(DevelopmentSeedIds.Student3Id);
+        var sendResponse = await studentClient.PostAsJsonAsync(
+            $"/api/v1/conversations/{conversationId}/messages",
+            new { body = "Original message" });
+        Assert.Equal(HttpStatusCode.Created, sendResponse.StatusCode);
+        using var sendDocument = JsonDocument.Parse(await sendResponse.Content.ReadAsStringAsync());
+        var messageId = sendDocument.RootElement.GetProperty("id").GetGuid();
+
+        var editResponse = await studentClient.PutAsJsonAsync(
+            $"/api/v1/conversations/{conversationId}/messages/{messageId}",
+            new { body = "Edited message" });
+        Assert.Equal(HttpStatusCode.OK, editResponse.StatusCode);
+        using var editDocument = JsonDocument.Parse(await editResponse.Content.ReadAsStringAsync());
+        Assert.Equal("Edited message", editDocument.RootElement.GetProperty("body").GetString());
+        Assert.NotEqual(JsonValueKind.Null, editDocument.RootElement.GetProperty("editedAt").ValueKind);
+
+        var unauthorizedEdit = await raClient.PutAsJsonAsync(
+            $"/api/v1/conversations/{conversationId}/messages/{messageId}",
+            new { body = "RA changed it" });
+        Assert.Equal(HttpStatusCode.Forbidden, unauthorizedEdit.StatusCode);
+        Assert.Contains("MESSAGE_EDIT_FORBIDDEN", await unauthorizedEdit.Content.ReadAsStringAsync());
     }
 
     [Fact]
@@ -933,6 +1081,144 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
         };
 
     [Fact]
+    public async Task RA_can_create_building_group_with_only_selected_active_RAs_from_the_same_hall()
+    {
+        var creatorId = await CreateRaInNorthAAsync();
+        var sameHallRaId = DevelopmentSeedIds.RaNorthBId;
+        using var client = await ClientForAsync(creatorId);
+
+        var response = await client.PostAsJsonAsync("/api/v1/conversations/building-ra-groups", new
+        {
+            residenceHallId = DevelopmentSeedIds.NorthHallId,
+            title = "North Hall RA Team",
+            memberIds = new[] { sameHallRaId }
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal("BuildingRaGroup", document.RootElement.GetProperty("type").GetString());
+        Assert.Equal(DevelopmentSeedIds.NorthHallId, document.RootElement.GetProperty("residenceHallId").GetGuid());
+        var conversationId = document.RootElement.GetProperty("id").GetGuid();
+
+        using var peerClient = await ClientForAsync(sameHallRaId);
+        var sendResponse = await peerClient.PostAsJsonAsync(
+            $"/api/v1/conversations/{conversationId}/messages",
+            new { body = "RA team check-in" });
+        Assert.Equal(HttpStatusCode.Created, sendResponse.StatusCode);
+
+        var studentResponse = await client.PostAsJsonAsync("/api/v1/conversations/building-ra-groups", new
+        {
+            residenceHallId = DevelopmentSeedIds.NorthHallId,
+            title = "Invalid student group",
+            memberIds = new[] { DevelopmentSeedIds.Student3Id }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, studentResponse.StatusCode);
+
+        var otherHallResponse = await client.PostAsJsonAsync("/api/v1/conversations/building-ra-groups", new
+        {
+            residenceHallId = DevelopmentSeedIds.NorthHallId,
+            title = "Invalid cross-hall group",
+            memberIds = new[] { DevelopmentSeedIds.RaSouthAId }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, otherHallResponse.StatusCode);
+
+        var residentGroupResponse = await client.PostAsJsonAsync("/api/v1/conversations/section-groups", new
+        {
+            sectionId = DevelopmentSeedIds.NorthSectionAId,
+            title = "Resident-facing group remains available"
+        });
+        Assert.Equal(HttpStatusCode.Created, residentGroupResponse.StatusCode);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
+            var creator = await db.UsersSet.FindAsync(creatorId);
+            creator!.IsActive = false;
+            await db.SaveChangesAsync();
+        }
+        var inactiveCreatorSend = await client.PostAsJsonAsync(
+            $"/api/v1/conversations/{conversationId}/messages", new { body = "stale token" });
+        Assert.Equal(HttpStatusCode.Forbidden, inactiveCreatorSend.StatusCode);
+    }
+
+    [Fact]
+    public async Task RA_direct_creation_is_idempotent_for_the_unordered_active_RA_pair()
+    {
+        var firstRaId = await CreateRaInNorthAAsync();
+        var secondRaId = DevelopmentSeedIds.RaSouthAId;
+        using var firstClient = await ClientForAsync(firstRaId);
+        using var secondClient = await ClientForAsync(secondRaId);
+
+        var firstResponse = await firstClient.PostAsJsonAsync(
+            "/api/v1/conversations/ra-directs",
+            new { targetUserId = secondRaId });
+        Assert.Equal(HttpStatusCode.Created, firstResponse.StatusCode);
+        using var firstDocument = JsonDocument.Parse(await firstResponse.Content.ReadAsStringAsync());
+        var conversationId = firstDocument.RootElement.GetProperty("id").GetGuid();
+
+        var reverseResponse = await secondClient.PostAsJsonAsync(
+            "/api/v1/conversations/ra-directs",
+            new { targetUserId = firstRaId });
+        Assert.Equal(HttpStatusCode.OK, reverseResponse.StatusCode);
+        using var reverseDocument = JsonDocument.Parse(await reverseResponse.Content.ReadAsStringAsync());
+        Assert.Equal(conversationId, reverseDocument.RootElement.GetProperty("id").GetGuid());
+
+        var sendResponse = await secondClient.PostAsJsonAsync(
+            $"/api/v1/conversations/{conversationId}/messages",
+            new { body = "RA to RA" });
+        Assert.Equal(HttpStatusCode.Created, sendResponse.StatusCode);
+
+        using var studentClient = await ClientForAsync(DevelopmentSeedIds.Student1Id);
+        var forbidden = await studentClient.PostAsJsonAsync(
+            "/api/v1/conversations/ra-directs",
+            new { targetUserId = secondRaId });
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+    }
+
+    [Fact]
+    public async Task RA_collaboration_access_ends_when_the_RA_assignment_expires()
+    {
+        var creatorId = await CreateRaInNorthAAsync();
+        var peerId = await CreateRaInNorthAAsync();
+        using var creatorClient = await ClientForAsync(creatorId);
+        using var peerClient = await ClientForAsync(peerId);
+
+        var groupResponse = await creatorClient.PostAsJsonAsync("/api/v1/conversations/building-ra-groups", new
+        {
+            residenceHallId = DevelopmentSeedIds.NorthHallId,
+            title = "Expiring RA group",
+            memberIds = new[] { peerId }
+        });
+        groupResponse.EnsureSuccessStatusCode();
+        using var groupDocument = JsonDocument.Parse(await groupResponse.Content.ReadAsStringAsync());
+        var groupId = groupDocument.RootElement.GetProperty("id").GetGuid();
+
+        var directResponse = await creatorClient.PostAsJsonAsync(
+            "/api/v1/conversations/ra-directs", new { targetUserId = peerId });
+        directResponse.EnsureSuccessStatusCode();
+        using var directDocument = JsonDocument.Parse(await directResponse.Content.ReadAsStringAsync());
+        var directId = directDocument.RootElement.GetProperty("id").GetGuid();
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
+            var assignment = await db.StaffAssignmentsSet.SingleAsync(item => item.UserId == peerId);
+            assignment.EndsAt = DateTimeOffset.UtcNow.AddMinutes(-1);
+            await db.SaveChangesAsync();
+        }
+
+        var listed = await peerClient.GetFromJsonAsync<JsonElement>("/api/v1/conversations");
+        Assert.DoesNotContain(listed.EnumerateArray(), item =>
+            item.GetProperty("id").GetGuid() == groupId || item.GetProperty("id").GetGuid() == directId);
+        var staleGroupSend = await peerClient.PostAsJsonAsync(
+            $"/api/v1/conversations/{groupId}/messages", new { body = "stale group" });
+        Assert.Contains(staleGroupSend.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
+        var staleDirectSend = await peerClient.PostAsJsonAsync(
+            $"/api/v1/conversations/{directId}/messages", new { body = "stale direct" });
+        Assert.Contains(staleDirectSend.StatusCode, new[] { HttpStatusCode.Forbidden, HttpStatusCode.NotFound });
+    }
+
+    [Fact]
     public async Task Production_database_initialization_does_not_install_development_accounts()
     {
         var services = new ServiceCollection();
@@ -949,6 +1235,115 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
         using var scope = provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
         Assert.False(await db.UsersSet.AnyAsync());
+    }
+
+    [Fact]
+    public async Task Development_role_editor_updates_existing_account_and_demo_picker_role()
+    {
+        var userId = Guid.NewGuid();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
+            var now = DateTimeOffset.UtcNow;
+            db.UsersSet.Add(new User
+            {
+                Id = userId,
+                UniversityUserId = $"dev-role-{userId:N}",
+                Email = $"dev-role-{userId:N}@example.edu",
+                DisplayName = "Role Editor Test Account",
+                Role = UserRole.Student,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var client = _factory.CreateClient();
+        var updateResponse = await client.PutAsJsonAsync(
+            $"/api/v1/auth/dev/users/{userId}/role",
+            new { role = "RA" });
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+        using var updateDocument = JsonDocument.Parse(await updateResponse.Content.ReadAsStringAsync());
+        Assert.Equal("RA", updateDocument.RootElement.GetProperty("role").GetString());
+
+        var devUsersResponse = await client.GetAsync("/api/v1/auth/dev/users");
+        devUsersResponse.EnsureSuccessStatusCode();
+        using var devUsersDocument = JsonDocument.Parse(await devUsersResponse.Content.ReadAsStringAsync());
+        Assert.Contains(devUsersDocument.RootElement.EnumerateArray(), user =>
+            user.GetProperty("id").GetGuid() == userId &&
+            user.GetProperty("role").GetString() == "RA");
+    }
+
+    [Fact]
+    public async Task Development_role_editor_rejects_unknown_roles()
+    {
+        using var client = _factory.CreateClient();
+        var response = await client.PutAsJsonAsync(
+            $"/api/v1/auth/dev/users/{DevelopmentSeedIds.Student1Id}/role",
+            new { role = "ResidentAssistant" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("DEV_ROLE_INVALID", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Housing_admin_can_provision_student_account_with_active_housing_placement()
+    {
+        using var client = await ClientForAsync(DevelopmentSeedIds.HousingAdminId);
+        var email = $"new.student.{Guid.NewGuid():N}@example.edu";
+
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/admin/student-accounts",
+            new
+            {
+                displayName = "New Student Legal Name",
+                email,
+                sectionId = DevelopmentSeedIds.NorthSectionAId
+            });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = document.RootElement;
+        var studentId = root.GetProperty("id").GetGuid();
+        Assert.Equal("New Student Legal Name", root.GetProperty("displayName").GetString());
+        Assert.Equal(email, root.GetProperty("email").GetString());
+        Assert.Equal("Student", root.GetProperty("role").GetString());
+        Assert.Equal(DevelopmentSeedIds.NorthSectionAId, root.GetProperty("sectionId").GetGuid());
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
+        var student = await db.UsersSet.SingleAsync(user => user.Id == studentId);
+        Assert.Equal(UserRole.Student, student.Role);
+        Assert.Equal($"pending:{email}", student.UniversityUserId);
+        Assert.True(await db.HousingAssignmentsSet.AnyAsync(assignment =>
+            assignment.UserId == studentId &&
+            assignment.SectionId == DevelopmentSeedIds.NorthSectionAId &&
+            assignment.Status == AssignmentStatus.Active));
+
+        var devUsersResponse = await client.GetAsync("/api/v1/auth/dev/users");
+        devUsersResponse.EnsureSuccessStatusCode();
+        using var devUsersDocument = JsonDocument.Parse(await devUsersResponse.Content.ReadAsStringAsync());
+        Assert.Contains(devUsersDocument.RootElement.EnumerateArray(), user =>
+            user.GetProperty("id").GetGuid() == studentId &&
+            user.GetProperty("role").GetString() == "Student" &&
+            user.GetProperty("displayName").GetString() == "New Student Legal Name");
+    }
+
+    [Fact]
+    public async Task Non_housing_admin_cannot_provision_student_account()
+    {
+        using var client = await ClientForAsync(DevelopmentSeedIds.RaNorthAId);
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/admin/student-accounts",
+            new
+            {
+                displayName = "Unauthorized Student",
+                email = $"unauthorized.{Guid.NewGuid():N}@example.edu",
+                sectionId = DevelopmentSeedIds.NorthSectionAId
+            });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 }
 

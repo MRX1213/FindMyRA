@@ -34,7 +34,7 @@ Supply requests enforce catalog quantities (including a 10-roll Toilet Paper max
 | Entity | Purpose |
 |--------|---------|
 | `Announcement` | Hall or section announcements |
-| `Conversation` | Direct or section group chats |
+| `Conversation` | Student–RA direct, RA–RA direct, resident section-group, or RA-only building-group chats. Assignment-managed student–RA chats store `DirectStudentId`/`DirectRaId`; RA direct chats store normalized `DirectRaOneId`/`DirectRaTwoId`; filtered unique indexes preserve one history per pair. Building groups store `ResidenceHallId`. |
 | `ConversationMember` | Membership and moderation |
 | `Message` | Text messages only in v1 |
 
@@ -45,6 +45,9 @@ Supply requests enforce catalog quantities (including a 10-roll Toilet Paper max
 | `NotificationPreference` | Per-user notification settings |
 | `AuditEvent` | Security and admin audit trail |
 | `RefreshToken` | Hashed refresh token storage for dev auth |
+| `EmailLoginChallenge` | Short-lived passwordless challenge with normalized email, optional pre-provisioned user, keyed code hash, hashed source IP, expiry, failed-attempt count, and one-time consumption timestamp |
+
+Plaintext login codes are never stored in PostgreSQL or application logs. `ConsumedAt` and `FailedAttempts` are optimistic-concurrency tokens so simultaneous verification cannot issue two sessions from one challenge.
 
 ## Status enumerations
 

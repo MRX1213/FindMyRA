@@ -1,13 +1,33 @@
 import 'package:findmyra_mobile/features/communication/data/chat_models.dart';
 import 'package:findmyra_mobile/features/communication/presentation/communication_widgets.dart';
+import 'package:findmyra_mobile/features/admin/presentation/housing_admin_widgets.dart';
 import 'package:findmyra_mobile/features/requests/data/request_models.dart';
+import 'package:findmyra_mobile/features/requests/data/task_models.dart';
 import 'package:findmyra_mobile/features/requests/presentation/request_widgets.dart';
+import 'package:findmyra_mobile/features/requests/presentation/student_home_screen.dart';
+import 'package:findmyra_mobile/shared/widgets/main_shell.dart';
 import 'package:findmyra_mobile/shared/widgets/pitt_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('Housing Admin exposes student account provisioning action',
+      (tester) async {
+    var pressed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HousingAdminAccountAction(onPressed: () => pressed = true),
+        ),
+      ),
+    );
+
+    expect(find.text('Create student account'), findsOneWidget);
+    await tester.tap(find.text('Create student account'));
+    expect(pressed, isTrue);
+  });
+
   testWidgets('Pitt hero header exposes brand and page context',
       (tester) async {
     await tester.pumpWidget(
@@ -77,6 +97,103 @@ void main() {
     expect(find.text('Vacuum form'), findsOneWidget);
   });
 
+  testWidgets('student supplies use one request action for the supply catalog',
+      (tester) async {
+    var supplyTapCount = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StudentRequestSection(
+            items: const [
+              SupplyItem(
+                id: 'trash-small',
+                name: 'Small Trash Bags',
+                description: 'Small bags',
+                maximumQuantity: 2,
+              ),
+              SupplyItem(
+                id: 'trash-large',
+                name: 'Large Trash Bags',
+                description: 'Large bags',
+                maximumQuantity: 2,
+              ),
+              SupplyItem(
+                id: 'toilet-paper',
+                name: 'Toilet Paper',
+                description: 'Rolls',
+                maximumQuantity: 4,
+              ),
+              SupplyItem(
+                id: 'vacuum',
+                name: 'Vacuum',
+                description: 'Checkout',
+                maximumQuantity: 1,
+              ),
+            ],
+            onOpenSupplyRequest: (_) => supplyTapCount++,
+            onOpenItem: (_, __) {},
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Request Supplies'), findsNWidgets(2));
+    expect(find.text('Trash Bags'), findsNothing);
+    expect(find.text('Toilet Paper'), findsNothing);
+    expect(find.text('Vacuum'), findsOneWidget);
+
+    await tester.tap(find.text('Trash bags, toilet paper, and more'));
+    expect(supplyTapCount, 1);
+  });
+
+  test('role navigation labels match the account type', () {
+    expect(
+      navigationLabelsForRole('Student'),
+      ['Home', 'Conversations', 'Profile'],
+    );
+    expect(
+      navigationLabelsForRole('RA'),
+      ['Tasks', 'Messages', 'Profile'],
+    );
+  });
+
+  testWidgets('RA tasks dashboard separates requests and RD tasks',
+      (tester) async {
+    var completed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RaTasksDashboard(
+            studentRequests: const Text('Student request queue'),
+            tasks: const [
+              RdTaskSummary(
+                id: 'task-1',
+                title: 'Inspect North A common area',
+                description: 'Check the shared space.',
+                status: 'Open',
+                priority: 'Normal',
+              ),
+            ],
+            onComplete: (_) async => completed = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Student Requests'), findsOneWidget);
+    expect(find.text('RD Tasks'), findsOneWidget);
+    expect(find.text('Student request queue'), findsOneWidget);
+
+    await tester.tap(find.text('RD Tasks'));
+    await tester.pumpAndSettle();
+    expect(find.text('Inspect North A common area'), findsOneWidget);
+    expect(find.text('Complete'), findsOneWidget);
+
+    await tester.tap(find.text('Complete'));
+    await tester.pumpAndSettle();
+    expect(completed, isTrue);
+  });
+
   testWidgets('vacuum panel communicates separate checkout workflow',
       (tester) async {
     await tester.pumpWidget(
@@ -104,7 +221,93 @@ void main() {
     );
 
     expect(find.text('Group'), findsOneWidget);
-    expect(find.text('Manage members'), findsOneWidget);
+    expect(find.text('Manage users'), findsOneWidget);
+  });
+
+  testWidgets('student RA direct chat is clearly labeled and opens',
+      (tester) async {
+    var opened = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConversationCard(
+            title: 'Dev RA Fesenmyer Floor 1 North',
+            preview: 'Start the conversation',
+            isGroup: false,
+            canManageMembers: false,
+            onTap: () => opened = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Dev RA Fesenmyer Floor 1 North'), findsOneWidget);
+    expect(find.text('Direct'), findsOneWidget);
+    expect(find.text('Manage users'), findsNothing);
+    await tester.tap(find.text('Dev RA Fesenmyer Floor 1 North'));
+    expect(opened, isTrue);
+  });
+
+  testWidgets('RA direct chat is rendered as a direct conversation',
+      (tester) async {
+    const conversation = ConversationSummary(
+      id: 'ra-direct-1',
+      title: 'Alex RA',
+      type: 'RaDirect',
+      canManageMembers: false,
+    );
+
+    expect(conversation.isGroup, isFalse);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ConversationCard(
+          title: conversation.title,
+          preview: 'Start the conversation',
+          isGroup: conversation.isGroup,
+          canManageMembers: conversation.canManageMembers,
+          onTap: () {},
+        ),
+      ),
+    ));
+    expect(find.text('Direct'), findsOneWidget);
+    expect(find.text('Group'), findsNothing);
+  });
+
+  testWidgets('RA collaboration form creates building groups and direct chats',
+      (tester) async {
+    String? directTarget;
+    List<String>? groupMembers;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: RaCollaborationForm(
+          options: const RaCollaborationOptions(
+            halls: [
+              RaHallOption(
+                id: 'hall-1',
+                name: 'North Hall',
+                eligibleRas: [RaOption(id: 'ra-2', displayName: 'Alex RA')],
+              ),
+            ],
+            directTargets: [RaOption(id: 'ra-2', displayName: 'Alex RA')],
+          ),
+          onCreateGroup: (_, __, members) async => groupMembers = members,
+          onCreateDirect: (target) async => directTarget = target,
+        ),
+      ),
+    ));
+
+    expect(find.text('Building RA group'), findsOneWidget);
+    expect(find.text('Direct message an RA'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'North RA Team');
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    await tester.tap(find.text('Create RA group'));
+    await tester.pump();
+    expect(groupMembers, ['ra-2']);
+
+    await tester.tap(find.bySemanticsLabel('Message Alex RA'));
+    await tester.pump();
+    expect(directTarget, 'ra-2');
   });
 
   testWidgets('section group form creates in an assigned section',
@@ -171,6 +374,28 @@ void main() {
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNull,
     );
+  });
+
+  testWidgets('conversation card exposes a working manage users action',
+      (tester) async {
+    var managed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ConversationCard(
+            title: 'Dorn 3rd Floor',
+            preview: 'Section C updates',
+            isGroup: true,
+            canManageMembers: true,
+            onManageMembers: () => managed = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Manage users'), findsOneWidget);
+    await tester.tap(find.text('Manage users'));
+    expect(managed, isTrue);
   });
 
   testWidgets('group roster adds and removes eligible students',
@@ -281,7 +506,8 @@ void main() {
     );
   });
 
-  testWidgets('supply form submits selected quantities', (tester) async {
+  testWidgets('supply form submits toilet paper and trash bags together',
+      (tester) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -332,6 +558,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('increase-toilet')));
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('increase-small')));
+    await tester.tap(find.byKey(const Key('increase-small')));
+    await tester.ensureVisible(find.byKey(const Key('increase-large')));
+    await tester.tap(find.byKey(const Key('increase-large')));
     await tester.ensureVisible(find.text('Submit request'));
     await tester.pumpAndSettle();
     expect(
@@ -342,7 +572,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(submitted?.quantities['toilet'], 1);
-    expect(submitted?.quantities['small'], 0);
+    expect(submitted?.quantities['small'], 1);
+    expect(submitted?.quantities['large'], 1);
+    expect(submitted?.toJson()['items'], hasLength(3));
   });
 
   testWidgets('supply notes filter unsafe control characters', (tester) async {

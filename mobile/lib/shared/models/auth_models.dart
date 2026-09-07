@@ -24,6 +24,27 @@ class DevUser {
   }
 }
 
+class EmailCodeChallenge {
+  const EmailCodeChallenge({
+    required this.challengeId,
+    required this.message,
+    this.expiresAt,
+  });
+
+  final String challengeId;
+  final String message;
+  final DateTime? expiresAt;
+
+  factory EmailCodeChallenge.fromJson(Map<String, dynamic> json) =>
+      EmailCodeChallenge(
+        challengeId: json['challengeId'] as String,
+        message: json['message'] as String,
+        expiresAt: json['expiresAt'] == null
+            ? null
+            : DateTime.parse(json['expiresAt'] as String),
+      );
+}
+
 class AuthTokens {
   const AuthTokens({
     required this.accessToken,
@@ -45,7 +66,8 @@ class AuthTokens {
     return AuthTokens(
       accessToken: json['accessToken'] as String,
       refreshToken: json['refreshToken'] as String,
-      accessTokenExpiresAt: DateTime.parse(json['accessTokenExpiresAt'] as String),
+      accessTokenExpiresAt:
+          DateTime.parse(json['accessTokenExpiresAt'] as String),
       userId: json['userId'] as String,
       role: json['role'] as String,
       displayName: json['displayName'] as String,

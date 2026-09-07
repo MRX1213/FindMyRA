@@ -25,6 +25,11 @@ final sectionGroupOptionsProvider =
   return ref.watch(chatRepositoryProvider).fetchSectionGroupOptions();
 });
 
+final raCollaborationOptionsProvider =
+    FutureProvider.autoDispose<RaCollaborationOptions>((ref) {
+  return ref.watch(chatRepositoryProvider).fetchRaCollaborationOptions();
+});
+
 final groupRosterProvider =
     FutureProvider.autoDispose.family<GroupRoster, String>((ref, id) {
   return ref.watch(chatRepositoryProvider).fetchGroupRoster(id);

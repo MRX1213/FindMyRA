@@ -2,7 +2,6 @@ import 'package:findmyra_mobile/core/auth/auth_providers.dart';
 import 'package:findmyra_mobile/features/communication/data/chat_models.dart';
 import 'package:findmyra_mobile/features/communication/data/chat_providers.dart';
 import 'package:findmyra_mobile/features/communication/presentation/communication_widgets.dart';
-import 'package:findmyra_mobile/core/theme/pitt_colors.dart';
 import 'package:findmyra_mobile/shared/widgets/pitt_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,8 +12,10 @@ class CommunicationScreen extends ConsumerWidget {
   Future<void> _showCreateGroup(BuildContext context) async {
     final created = await showModalBottomSheet<ConversationSummary>(
       context: context,
+      useRootNavigator: true,
       isScrollControlled: true,
       useSafeArea: true,
+      showDragHandle: true,
       builder: (sheetContext) => SizedBox(
         height: MediaQuery.sizeOf(sheetContext).height * 0.78,
         child: const _CreateGroupSheet(),
@@ -30,6 +31,25 @@ class CommunicationScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _showRaCollaboration(BuildContext context) async {
+    final created = await showModalBottomSheet<ConversationSummary>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.82,
+        child: const _RaCollaborationSheet(),
+      ),
+    );
+    if (created != null && context.mounted) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ConversationThreadScreen(conversation: created),
+      ));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(authControllerProvider).currentUser;
@@ -41,6 +61,7 @@ class CommunicationScreen extends ConsumerWidget {
         canRequestGroupOptions ? ref.watch(sectionGroupOptionsProvider) : null;
     final canCreateGroup = groupOptions?.hasValue == true &&
         groupOptions!.requireValue.canCreateGroup;
+    final canCollaborateWithRas = role == 'RA';
 
     return Scaffold(
       body: RefreshIndicator(
@@ -75,6 +96,17 @@ class CommunicationScreen extends ConsumerWidget {
                                     conversation: item),
                               ),
                             ),
+                            onManageMembers: item.canManageMembers
+                                ? () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) =>
+                                            ConversationThreadScreen(
+                                          conversation: item,
+                                          openRoster: true,
+                                        ),
+                                      ),
+                                    )
+                                : null,
                           );
                         },
                       ),
@@ -96,13 +128,84 @@ class CommunicationScreen extends ConsumerWidget {
           ],
         ),
       ),
-      floatingActionButton: canCreateGroup
-          ? FloatingActionButton.extended(
-              onPressed: () => _showCreateGroup(context),
-              icon: const Icon(Icons.group_add_outlined),
-              label: const Text('New group'),
+      floatingActionButton: canCreateGroup || canCollaborateWithRas
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (canCreateGroup)
+                  FloatingActionButton.extended(
+                    heroTag: 'new-section-group',
+                    onPressed: () => _showCreateGroup(context),
+                    icon: const Icon(Icons.group_add_outlined),
+                    label: const Text('Section group'),
+                  ),
+                if (canCreateGroup && canCollaborateWithRas)
+                  const SizedBox(height: 10),
+                if (canCollaborateWithRas)
+                  FloatingActionButton.extended(
+                    heroTag: 'new-ra-chat',
+                    onPressed: () => _showRaCollaboration(context),
+                    icon: const Icon(Icons.forum_outlined),
+                    label: const Text('RA chat'),
+                  ),
+              ],
             )
           : null,
+    );
+  }
+}
+
+class _RaCollaborationSheet extends ConsumerStatefulWidget {
+  const _RaCollaborationSheet();
+
+  @override
+  ConsumerState<_RaCollaborationSheet> createState() =>
+      _RaCollaborationSheetState();
+}
+
+class _RaCollaborationSheetState extends ConsumerState<_RaCollaborationSheet> {
+  bool _isSubmitting = false;
+
+  Future<void> _run(Future<ConversationSummary> Function() action) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      final created = await action();
+      ref.invalidate(conversationsProvider);
+      if (mounted) Navigator.of(context).pop(created);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text(
+              'RA conversation could not be created. Check current assignments.'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final options = ref.watch(raCollaborationOptionsProvider);
+    return options.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => Center(
+          child: OutlinedButton.icon(
+        onPressed: () => ref.invalidate(raCollaborationOptionsProvider),
+        icon: const Icon(Icons.refresh),
+        label: const Text('Retry RA options'),
+      )),
+      data: (value) => RaCollaborationForm(
+        options: value,
+        isSubmitting: _isSubmitting,
+        onCreateGroup: (hallId, title, memberIds) => _run(() => ref
+            .read(chatRepositoryProvider)
+            .createBuildingRaGroup(hallId, title, memberIds)),
+        onCreateDirect: (targetId) => _run(
+            () => ref.read(chatRepositoryProvider).createRaDirect(targetId)),
+      ),
     );
   }
 }
@@ -204,10 +307,64 @@ class _CommunicationHeader extends StatelessWidget {
   }
 }
 
+class _EditMessageDialog extends StatefulWidget {
+  const _EditMessageDialog({required this.initialBody});
+
+  final String initialBody;
+
+  @override
+  State<_EditMessageDialog> createState() => _EditMessageDialogState();
+}
+
+class _EditMessageDialogState extends State<_EditMessageDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialBody);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Edit message'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLength: 4000,
+        maxLines: 5,
+        decoration: const InputDecoration(labelText: 'Message'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
 class ConversationThreadScreen extends ConsumerStatefulWidget {
-  const ConversationThreadScreen({super.key, required this.conversation});
+  const ConversationThreadScreen({
+    super.key,
+    required this.conversation,
+    this.openRoster = false,
+  });
 
   final ConversationSummary conversation;
+  final bool openRoster;
 
   @override
   ConsumerState<ConversationThreadScreen> createState() =>
@@ -217,6 +374,16 @@ class ConversationThreadScreen extends ConsumerStatefulWidget {
 class _ConversationThreadScreenState
     extends ConsumerState<ConversationThreadScreen> {
   bool _isSending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openRoster && widget.conversation.canManageMembers) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showRoster();
+      });
+    }
+  }
 
   Future<void> _send(String body) async {
     setState(() => _isSending = true);
@@ -236,6 +403,30 @@ class _ConversationThreadScreenState
       rethrow;
     } finally {
       if (mounted) setState(() => _isSending = false);
+    }
+  }
+
+  Future<void> _edit(ChatMessage message) async {
+    final editedBody = await showDialog<String>(
+      context: context,
+      builder: (_) => _EditMessageDialog(initialBody: message.body),
+    );
+    if (editedBody == null || editedBody.trim() == message.body) return;
+
+    try {
+      await ref.read(chatRepositoryProvider).editMessage(
+            widget.conversation.id,
+            message.id,
+            editedBody,
+          );
+      ref.invalidate(messagesProvider(widget.conversation.id));
+      ref.invalidate(conversationsProvider);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Message could not be edited.')),
+        );
+      }
     }
   }
 
@@ -359,6 +550,9 @@ class _ConversationThreadScreenState
                           return _MessageBubble(
                             message: message,
                             isMine: message.senderId == currentUserId,
+                            onEdit: message.senderId == currentUserId
+                                ? () => _edit(message)
+                                : null,
                           );
                         },
                       ),
@@ -383,42 +577,67 @@ class _ConversationThreadScreenState
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, required this.isMine});
+  const _MessageBubble({
+    required this.message,
+    required this.isMine,
+    this.onEdit,
+  });
 
   final ChatMessage message;
   final bool isMine;
+  final VoidCallback? onEdit;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Align(
-      alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 320),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: isMine ? PittColors.paleGold : colors.surface,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: Radius.circular(isMine ? 18 : 5),
-            bottomRight: Radius.circular(isMine ? 5 : 18),
-          ),
-          border: Border.all(
-            color: isMine ? PittColors.gold : colors.outline,
-          ),
+    final bubble = Container(
+      constraints: const BoxConstraints(maxWidth: 320),
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: isMine ? colors.secondaryContainer : colors.surface,
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(18),
+          topRight: const Radius.circular(18),
+          bottomLeft: Radius.circular(isMine ? 18 : 5),
+          bottomRight: Radius.circular(isMine ? 5 : 18),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (!isMine)
-              Text(message.senderDisplayName,
-                  style: Theme.of(context).textTheme.labelMedium),
-            Text(message.body),
-          ],
+        border: Border.all(
+          color: isMine ? colors.secondary : colors.outline,
         ),
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (!isMine)
+            Text(message.senderDisplayName,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.onSurface,
+                    )),
+          Text(
+            message.body,
+            style: TextStyle(
+              color: isMine ? colors.onSecondaryContainer : colors.onSurface,
+            ),
+          ),
+          if (message.editedAt != null)
+            Text(
+              'Edited',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: isMine
+                        ? colors.onSecondaryContainer
+                        : colors.onSurfaceVariant,
+                  ),
+            ),
+        ],
+      ),
+    );
+
+    return Align(
+      alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
+      child: onEdit == null
+          ? bubble
+          : GestureDetector(onLongPress: onEdit, child: bubble),
     );
   }
 }

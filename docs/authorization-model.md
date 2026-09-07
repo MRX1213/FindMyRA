@@ -11,6 +11,10 @@ Authorization combines **role checks** with **relationship-based access** derive
 
 Roles alone are insufficient. Every protected resource also checks assignment scope.
 
+## Passwordless identity proof
+
+For the first public test, an active account must be pre-provisioned with its school email, role, and assignment. Possession of a valid one-time code proves control of that configured email and permits normal token issuance. It never creates an account, selects a role, grants an RA/RD/admin role, or invents a housing/staff assignment. Unknown and inactive accounts receive the same generic code-request response as known accounts and cannot verify a challenge.
+
 ## Assignment rules
 
 ### Students
@@ -59,11 +63,21 @@ An RA may read a supply request when the request's `SectionId` matches an active
 
 An RA may mark that same in-scope supply request fulfilled. RAs cannot fulfill requests outside their active section assignment, and cannot fulfill rejected or cancelled requests.
 
+### RA task access
+
+An RA may list and complete only `TaskItem` records whose `AssignedToUserId` equals the authenticated RA. Cancelled tasks cannot be completed; completion is idempotent and records `CompletedAt`. The task entity retains optional related-entity metadata for future photo, form, or evidence workflows.
+
 A student may read the request only when `StudentId` equals their user ID.
 
 ### Conversation and group-chat access
 
-Reading and sending direct messages requires an active `ConversationMember` row. For section groups, students and RAs require both active membership and a current assignment to that section. RDs may oversee section groups in halls covered by an active RD assignment, and Housing Admins may oversee any section group.
+Reading and sending direct messages requires an active `ConversationMember` row. When a student account has a current housing assignment and that section has one or more active RAs, the server automatically creates one private direct conversation for each corresponding RA. If housing or RA coverage is not available at the initial account save, provisioning occurs when the missing assignment is later persisted. Provisioning runs atomically when users or assignments are persisted. PostgreSQL serializes provisioning and a filtered unique student/RA-pair index makes it idempotent under concurrency. Assignment or role changes deactivate obsolete managed chats; list and send authorization also revalidates both participants' current section relationship so naturally expired assignments cannot leave stale access. Direct-chat titles are derived server-side from the other participant rather than trusted client input.
+
+For RA collaboration, “building” means `ResidenceHall`. An RA may create a creator-managed `BuildingRaGroup` only for a hall containing the RA's current section assignment and may select or later manage only active RAs with current section assignments in that same hall. These groups are distinct from resident-facing section groups and do not consume the one-active-section-group allowance. Students, RDs, admins, expired RAs, and RAs from other halls are not eligible members.
+
+An actively assigned RA may create a campus-wide `RaDirect` with another actively assigned RA. The server normalizes the unordered participant pair and a filtered unique index guarantees one conversation history even for reverse or concurrent requests. Both active RA assignments are revalidated when listing, reading, or sending; direct chats never expose roster-management capabilities.
+
+For section groups, students and RAs require both active membership and a current assignment to that section. RDs may oversee section groups in halls covered by an active RD assignment, and Housing Admins may oversee any section group.
 
 Group membership management is more restrictive:
 
@@ -88,4 +102,4 @@ The mobile app never sends trusted scope identifiers. All IDs in requests are va
 
 ## Future SSO
 
-University identity will populate the same user records and roles through `IIdentityProvider`. Assignment data remains authoritative for section and hall scope.
+University identity will bind its verified provider subject to the same normalized-email user records. Passwordless email login can remain as a controlled fallback or be disabled after SSO rollout. Assignment data remains authoritative for section and hall scope.

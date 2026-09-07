@@ -56,6 +56,16 @@ class ChatRepository {
     return ChatMessage.fromJson(response.data!);
   }
 
+  Future<ChatMessage> editMessage(
+      String conversationId, String messageId, String body) async {
+    final response = await _dio.put<Map<String, dynamic>>(
+      '/api/v1/conversations/$conversationId/messages/$messageId',
+      data: {'body': body},
+      options: await _options(),
+    );
+    return ChatMessage.fromJson(response.data!);
+  }
+
   Future<SectionGroupOptions> fetchSectionGroupOptions() async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/api/v1/conversations/section-group-options',
@@ -69,6 +79,37 @@ class ChatRepository {
     final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/conversations/section-groups',
       data: {'sectionId': sectionId, 'title': title},
+      options: await _options(),
+    );
+    return ConversationSummary.fromJson(response.data!);
+  }
+
+  Future<RaCollaborationOptions> fetchRaCollaborationOptions() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/api/v1/conversations/ra-collaboration-options',
+      options: await _options(),
+    );
+    return RaCollaborationOptions.fromJson(response.data!);
+  }
+
+  Future<ConversationSummary> createBuildingRaGroup(
+      String residenceHallId, String title, List<String> memberIds) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/conversations/building-ra-groups',
+      data: {
+        'residenceHallId': residenceHallId,
+        'title': title,
+        'memberIds': memberIds
+      },
+      options: await _options(),
+    );
+    return ConversationSummary.fromJson(response.data!);
+  }
+
+  Future<ConversationSummary> createRaDirect(String targetUserId) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/conversations/ra-directs',
+      data: {'targetUserId': targetUserId},
       options: await _options(),
     );
     return ConversationSummary.fromJson(response.data!);

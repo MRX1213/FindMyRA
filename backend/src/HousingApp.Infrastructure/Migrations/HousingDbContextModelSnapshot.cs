@@ -125,10 +125,25 @@ namespace HousingApp.Infrastructure.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("DirectRaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DirectRaOneId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DirectRaTwoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("DirectStudentId")
+                        .HasColumnType("uuid");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
                     b.Property<Guid?>("LimitedRaCreatorUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ResidenceHallId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid?>("SectionId")
@@ -147,13 +162,30 @@ namespace HousingApp.Infrastructure.Migrations
 
                     b.HasIndex("CreatedByUserId");
 
+                    b.HasIndex("DirectRaId");
+
+                    b.HasIndex("DirectRaTwoId");
+
                     b.HasIndex("LimitedRaCreatorUserId")
                         .IsUnique()
                         .HasFilter("\"LimitedRaCreatorUserId\" IS NOT NULL AND \"IsActive\" = TRUE");
 
+                    b.HasIndex("ResidenceHallId");
+
                     b.HasIndex("SectionId");
 
-                    b.ToTable("conversations", (string)null);
+                    b.HasIndex("DirectRaOneId", "DirectRaTwoId")
+                        .IsUnique()
+                        .HasFilter("\"DirectRaOneId\" IS NOT NULL AND \"DirectRaTwoId\" IS NOT NULL");
+
+                    b.HasIndex("DirectStudentId", "DirectRaId")
+                        .IsUnique()
+                        .HasFilter("\"DirectStudentId\" IS NOT NULL AND \"DirectRaId\" IS NOT NULL");
+
+                    b.ToTable("conversations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_conversations_NormalizedRaDirectPair", "\"DirectRaOneId\" IS NULL AND \"DirectRaTwoId\" IS NULL OR \"DirectRaOneId\" IS NOT NULL AND \"DirectRaTwoId\" IS NOT NULL AND \"DirectRaOneId\" < \"DirectRaTwoId\"");
+                        });
                 });
 
             modelBuilder.Entity("HousingApp.Domain.Entities.ConversationMember", b =>
@@ -178,6 +210,60 @@ namespace HousingApp.Infrastructure.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("conversation_members", (string)null);
+                });
+
+            modelBuilder.Entity("HousingApp.Domain.Entities.EmailLoginChallenge", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("FailedAttempts")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("RequestIpHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedEmail")
+                        .IsUnique()
+                        .HasDatabaseName("UX_email_login_challenges_ActiveEmail")
+                        .HasFilter("\"ConsumedAt\" IS NULL");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("NormalizedEmail", "CreatedAt");
+
+                    b.HasIndex("RequestIpHash", "CreatedAt");
+
+                    b.ToTable("email_login_challenges", (string)null);
                 });
 
             modelBuilder.Entity("HousingApp.Domain.Entities.Equipment", b =>
@@ -660,6 +746,11 @@ namespace HousingApp.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -676,6 +767,9 @@ namespace HousingApp.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("NormalizedEmail")
                         .IsUnique();
 
                     b.HasIndex("UniversityUserId")
@@ -725,11 +819,37 @@ namespace HousingApp.Infrastructure.Migrations
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("HousingApp.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("DirectRaId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HousingApp.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("DirectRaOneId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HousingApp.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("DirectRaTwoId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HousingApp.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("DirectStudentId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("HousingApp.Domain.Entities.ResidenceHall", "ResidenceHall")
+                        .WithMany()
+                        .HasForeignKey("ResidenceHallId");
+
                     b.HasOne("HousingApp.Domain.Entities.Section", "Section")
                         .WithMany("Conversations")
                         .HasForeignKey("SectionId");
 
                     b.Navigation("CreatedByUser");
+
+                    b.Navigation("ResidenceHall");
 
                     b.Navigation("Section");
                 });
@@ -749,6 +869,16 @@ namespace HousingApp.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Conversation");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("HousingApp.Domain.Entities.EmailLoginChallenge", b =>
+                {
+                    b.HasOne("HousingApp.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("User");
                 });

@@ -23,6 +23,9 @@ public static class DevelopmentSeedIds
     public static readonly Guid Student4Id = Guid.Parse("22222222-2222-2222-2222-222222222204");
     public static readonly Guid Student5Id = Guid.Parse("22222222-2222-2222-2222-222222222205");
     public static readonly Guid Student6Id = Guid.Parse("22222222-2222-2222-2222-222222222206");
+    public static readonly Guid Student7Id = Guid.Parse("22222222-2222-2222-2222-222222222207");
+    public static readonly Guid Student8Id = Guid.Parse("22222222-2222-2222-2222-222222222208");
+    public static readonly Guid Student9Id = Guid.Parse("22222222-2222-2222-2222-222222222209");
 
     // Compatibility aliases used throughout the existing development tests and sample data.
     public static readonly Guid NorthHallId = HallId(1); // Fesenmyer
@@ -44,6 +47,8 @@ public static class DevelopmentSeedIds
     public static readonly Guid SampleAnnouncement1Id = Guid.Parse("88888888-8888-8888-8888-888888888801");
     public static readonly Guid SectionGroupConversationId = Guid.Parse("99999999-9999-9999-9999-999999999901");
     public static readonly Guid DirectConversationId = Guid.Parse("99999999-9999-9999-9999-999999999902");
+    public static readonly Guid RdTaskNorthAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa01");
+    public static readonly Guid RdTaskSouthBId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaa02");
 
     public static Guid RaId(int fixtureNumber) => fixtureNumber switch
     {
@@ -83,15 +88,21 @@ public static class DevelopmentSeedData
 
     public static void Seed(HousingDbContext context)
     {
-        var now = DateTimeOffset.UtcNow;
-        var semesterStart = now.AddMonths(-1);
-        var semesterEnd = now.AddMonths(4);
+        using (context.SuppressStudentRaConversationProvisioning())
+        {
+            var now = DateTimeOffset.UtcNow;
+            var semesterStart = now.AddMonths(-1);
+            var semesterEnd = now.AddMonths(4);
 
-        EnsureHousingFixtures(context);
-        EnsureDevelopmentStudentFixtures(context, now, semesterStart, semesterEnd);
-        EnsureDevelopmentStaffFixtures(context, now, semesterStart, semesterEnd);
-        EnsureSupplyCatalog(context);
-        EnsureSampleOperationalData(context, now);
+            EnsureHousingFixtures(context);
+            EnsureDevelopmentStudentFixtures(context, now, semesterStart, semesterEnd);
+            EnsureDevelopmentStaffFixtures(context, now, semesterStart, semesterEnd);
+            EnsureSupplyCatalog(context);
+            EnsureSampleOperationalData(context, now);
+            EnsureDevelopmentTaskFixtures(context, now);
+        }
+
+        context.EnsureStudentRaConversations();
     }
 
     private static void EnsureHousingFixtures(HousingDbContext context)
@@ -225,7 +236,10 @@ public static class DevelopmentSeedData
             new StudentFixture(DevelopmentSeedIds.Student3Id, "stu003", "dev.student3@example.edu", "Dev Student Three", DevelopmentSeedIds.SectionId(1)),
             new StudentFixture(DevelopmentSeedIds.Student4Id, "stu004", "dev.student4@example.edu", "Dev Student Four", DevelopmentSeedIds.SectionId(3)),
             new StudentFixture(DevelopmentSeedIds.Student5Id, "stu005", "dev.student5@example.edu", "Dev Student Five", DevelopmentSeedIds.SectionId(17)),
-            new StudentFixture(DevelopmentSeedIds.Student6Id, "stu006", "dev.student6@example.edu", "Dev Student Six", DevelopmentSeedIds.SectionId(23))
+            new StudentFixture(DevelopmentSeedIds.Student6Id, "stu006", "dev.student6@example.edu", "Dev Student Six", DevelopmentSeedIds.SectionId(23)),
+            new StudentFixture(DevelopmentSeedIds.Student7Id, "dorn-c-310", "dorn.c310@example.edu", "Dorn 3rd Floor · Section C · Room 310", DevelopmentSeedIds.SectionId(22)),
+            new StudentFixture(DevelopmentSeedIds.Student8Id, "dorn-c-311", "dorn.c311@example.edu", "Dorn 3rd Floor · Section C · Room 311", DevelopmentSeedIds.SectionId(22)),
+            new StudentFixture(DevelopmentSeedIds.Student9Id, "dorn-c-315", "dorn.c315@example.edu", "Dorn 3rd Floor · Section C · Room 315", DevelopmentSeedIds.SectionId(22))
         };
 
         foreach (var fixture in fixtures)
@@ -255,6 +269,54 @@ public static class DevelopmentSeedData
                 active.StartsAt = semesterStart;
                 active.EndsAt = semesterEnd;
             }
+        }
+
+        context.SaveChanges();
+    }
+
+    private static void EnsureDevelopmentTaskFixtures(HousingDbContext context, DateTimeOffset now)
+    {
+        var fixtures = new[]
+        {
+            new
+            {
+                Id = DevelopmentSeedIds.RdTaskNorthAId,
+                Title = "Inspect North A common area",
+                Description = "Complete the scheduled common-area walkthrough.",
+                AssignedToUserId = DevelopmentSeedIds.RaNorthAId,
+                CreatedByUserId = DevelopmentSeedIds.RdNorthHallId,
+                DueInDays = 2
+            },
+            new
+            {
+                Id = DevelopmentSeedIds.RdTaskSouthBId,
+                Title = "Check South B supply closet",
+                Description = "Verify the shared supply closet is organized.",
+                AssignedToUserId = DevelopmentSeedIds.RaSouthBId,
+                CreatedByUserId = DevelopmentSeedIds.RdSouthHallId,
+                DueInDays = 3
+            }
+        };
+
+        foreach (var fixture in fixtures)
+        {
+            if (context.Tasks.Find(fixture.Id) is not null)
+            {
+                continue;
+            }
+
+            context.Tasks.Add(new TaskItem
+            {
+                Id = fixture.Id,
+                Title = fixture.Title,
+                Description = fixture.Description,
+                AssignedToUserId = fixture.AssignedToUserId,
+                CreatedByUserId = fixture.CreatedByUserId,
+                Status = WorkTaskStatus.Open,
+                Priority = WorkTaskPriority.Normal,
+                DueAt = now.AddDays(fixture.DueInDays),
+                CreatedAt = now
+            });
         }
 
         context.SaveChanges();
@@ -416,6 +478,7 @@ public static class DevelopmentSeedData
 
         user.UniversityUserId = universityUserId;
         user.Email = email;
+        user.NormalizedEmail = email.Trim().ToLowerInvariant();
         user.DisplayName = displayName;
         user.Role = role;
         user.IsActive = true;
@@ -542,6 +605,7 @@ public static class DevelopmentSeedData
             Id = id,
             UniversityUserId = universityUserId,
             Email = email,
+            NormalizedEmail = email.Trim().ToLowerInvariant(),
             DisplayName = displayName,
             Role = role,
             IsActive = true,

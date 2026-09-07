@@ -182,8 +182,12 @@ class ProfileScreen extends ConsumerWidget {
                   OutlinedButton.icon(
                     onPressed: authState.isLoading
                         ? null
-                        : () =>
-                            ref.read(authControllerProvider.notifier).logout(),
+                        : () async {
+                            await ref
+                                .read(authControllerProvider.notifier)
+                                .logout();
+                            ref.invalidate(devUsersProvider);
+                          },
                     icon: const Icon(Icons.logout),
                     label: const Text('Sign out'),
                   ),

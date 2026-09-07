@@ -1,4 +1,5 @@
 using System.Threading.RateLimiting;
+using System.Net;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using HousingApp.Api.Extensions;
@@ -7,6 +8,7 @@ using HousingApp.Application;
 using HousingApp.Application.Validators;
 using HousingApp.Infrastructure;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,6 +16,18 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.Configure<FormOptions>(options =>
 {
     options.MultipartBodyLengthLimit = 1_048_576;
+});
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var configuredProxy in builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+    {
+        if (IPAddress.TryParse(configuredProxy, out var proxyAddress))
+        {
+            options.KnownProxies.Add(proxyAddress);
+        }
+    }
 });
 
 builder.Services.AddControllers();
@@ -83,6 +97,7 @@ var app = builder.Build();
 await app.Services.InitializeDatabaseAsync();
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
+app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {

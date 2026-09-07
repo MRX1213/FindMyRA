@@ -12,9 +12,17 @@ public record TokenResponse(
 
 public record RefreshTokenRequest(string RefreshToken);
 
+public record EmailCodeRequest(string Email);
+
+public record EmailCodeRequestResponse(Guid ChallengeId, string Message, DateTimeOffset? ExpiresAt = null);
+
+public record EmailCodeVerifyRequest(Guid ChallengeId, string Email, string Code);
+
 public record DevUserSummary(
     Guid Id,
     string Email,
     string DisplayName,
     string Role,
     string Description);
+
+public record DevRoleUpdateRequest(string Role);

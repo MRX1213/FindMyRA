@@ -7,6 +7,7 @@ public static class DependencyInjection
     public static IServiceCollection AddApplication(this IServiceCollection services)
     {
         services.AddScoped<Services.AuthService>();
+        services.AddScoped<Services.EmailLoginService>();
         services.AddScoped<Services.UserProfileService>();
         return services;
     }

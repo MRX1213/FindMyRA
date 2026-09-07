@@ -19,6 +19,29 @@ public interface ITokenService
     string HashToken(string token);
 }
 
+public interface ILoginCodeEmailSender
+{
+    Task SendAsync(string email, string code, DateTimeOffset expiresAt, CancellationToken cancellationToken = default);
+}
+
+public sealed record LoginCodeEmailMessage(
+    Guid ChallengeId,
+    string? Recipient,
+    string Code,
+    DateTimeOffset ExpiresAt);
+
+public interface ILoginCodeEmailQueue
+{
+    bool TryEnqueue(LoginCodeEmailMessage message);
+}
+
+public interface ILoginCodeProtector
+{
+    string GenerateCode();
+    string HashCode(Guid challengeId, string normalizedEmail, string code);
+    string HashIdentifier(string value);
+}
+
 public interface ICurrentUserService
 {
     Guid? UserId { get; }

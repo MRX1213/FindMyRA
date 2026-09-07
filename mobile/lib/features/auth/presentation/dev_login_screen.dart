@@ -1,5 +1,7 @@
 import 'package:findmyra_mobile/core/auth/auth_providers.dart';
 import 'package:findmyra_mobile/core/theme/pitt_colors.dart';
+import 'package:findmyra_mobile/features/auth/presentation/email_login_card.dart';
+import 'package:findmyra_mobile/shared/models/auth_models.dart';
 import 'package:findmyra_mobile/shared/widgets/pitt_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,6 +25,18 @@ class DevLoginScreen extends ConsumerWidget {
               subtitle:
                   'Housing support, requests, and community—all in one place.',
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: SchoolEmailLoginCard(
+                isLoading: authState.isLoading,
+                onRequestCode: (email) => ref
+                    .read(authControllerProvider.notifier)
+                    .requestEmailCode(email),
+                onVerifyCode: (challengeId, email, code) => ref
+                    .read(authControllerProvider.notifier)
+                    .loginWithEmailCode(challengeId, email, code),
+              ),
+            ),
             Expanded(
               child: devUsers.when(
                 loading: () => const Center(child: CircularProgressIndicator()),
@@ -39,7 +53,8 @@ class DevLoginScreen extends ConsumerWidget {
                         icon: Icons.science_outlined,
                         title: 'Demonstration access',
                         body:
-                            'Choose a seeded role below. University SSO will replace this screen in production.',
+                            'Choose a seeded role below. This shortcut is available '
+                            'only in Development.',
                         gold: true,
                       );
                     }
@@ -59,6 +74,9 @@ class DevLoginScreen extends ConsumerWidget {
                       role: user.role,
                       email: user.email,
                       isLoading: authState.isLoading,
+                      onEdit: authState.isLoading
+                          ? null
+                          : () => _editDevUser(context, ref, user),
                       onTap: authState.isLoading
                           ? null
                           : () => ref
@@ -89,6 +107,67 @@ class DevLoginScreen extends ConsumerWidget {
       ),
     );
   }
+
+  Future<void> _editDevUser(
+      BuildContext context, WidgetRef ref, DevUser user) async {
+    final role = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        var selectedRole = user.role;
+        return StatefulBuilder(
+          builder: (context, setState) => AlertDialog(
+            title: Text('Edit ${user.displayName}'),
+            content: DropdownButtonFormField<String>(
+              initialValue: selectedRole,
+              decoration: const InputDecoration(labelText: 'Demo role'),
+              items: const [
+                DropdownMenuItem(value: 'Student', child: Text('Student')),
+                DropdownMenuItem(
+                    value: 'RA', child: Text('Resident assistant')),
+                DropdownMenuItem(value: 'RD', child: Text('Resident director')),
+                DropdownMenuItem(
+                  value: 'HousingAdmin',
+                  child: Text('Housing administrator'),
+                ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => selectedRole = value);
+              },
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(selectedRole),
+                child: const Text('Save role'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (role == null || role == user.role) return;
+
+    try {
+      await ref.read(authRepositoryProvider).updateDevUserRole(user.id, role);
+      ref.invalidate(devUsersProvider);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${user.displayName} is now ${_roleLabel(role)}.'),
+          ),
+        );
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update the demo role.')),
+        );
+      }
+    }
+  }
 }
 
 class _DevAccountCard extends StatelessWidget {
@@ -97,6 +176,7 @@ class _DevAccountCard extends StatelessWidget {
     required this.role,
     required this.email,
     required this.isLoading,
+    required this.onEdit,
     required this.onTap,
   });
 
@@ -104,6 +184,7 @@ class _DevAccountCard extends StatelessWidget {
   final String role;
   final String email;
   final bool isLoading;
+  final VoidCallback? onEdit;
   final VoidCallback? onTap;
 
   @override
@@ -154,7 +235,12 @@ class _DevAccountCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 4),
+              IconButton(
+                onPressed: onEdit,
+                tooltip: 'Edit demo role',
+                icon: const Icon(Icons.edit_outlined),
+              ),
               if (isLoading)
                 const SizedBox.square(
                   dimension: 22,
@@ -177,14 +263,14 @@ class _DevAccountCard extends StatelessWidget {
       ),
     );
   }
-
-  String _roleLabel(String value) => switch (value) {
-        'HousingAdmin' => 'Housing administrator',
-        'RD' => 'Resident director',
-        'RA' => 'Resident assistant',
-        _ => value,
-      };
 }
+
+String _roleLabel(String value) => switch (value) {
+      'HousingAdmin' => 'Housing administrator',
+      'RD' => 'Resident director',
+      'RA' => 'Resident assistant',
+      _ => 'Student',
+    };
 
 class _LoginLoadError extends StatelessWidget {
   const _LoginLoadError({required this.onRetry});

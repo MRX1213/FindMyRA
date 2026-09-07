@@ -12,11 +12,34 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.ToTable("users");
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => x.Email).IsUnique();
+        builder.HasIndex(x => x.NormalizedEmail).IsUnique();
         builder.HasIndex(x => x.UniversityUserId).IsUnique();
         builder.Property(x => x.Email).HasMaxLength(256).IsRequired();
+        builder.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
         builder.Property(x => x.UniversityUserId).HasMaxLength(64).IsRequired();
         builder.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Role).HasConversion<string>().HasMaxLength(32);
+    }
+}
+
+public class EmailLoginChallengeConfiguration : IEntityTypeConfiguration<EmailLoginChallenge>
+{
+    public void Configure(EntityTypeBuilder<EmailLoginChallenge> builder)
+    {
+        builder.ToTable("email_login_challenges");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
+        builder.Property(x => x.CodeHash).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.RequestIpHash).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.ConsumedAt).IsConcurrencyToken();
+        builder.Property(x => x.FailedAttempts).IsConcurrencyToken();
+        builder.HasIndex(x => new { x.NormalizedEmail, x.CreatedAt });
+        builder.HasIndex(x => new { x.RequestIpHash, x.CreatedAt });
+        builder.HasIndex(x => x.NormalizedEmail)
+            .IsUnique()
+            .HasFilter("\"ConsumedAt\" IS NULL")
+            .HasDatabaseName("UX_email_login_challenges_ActiveEmail");
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 
@@ -162,12 +185,26 @@ public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
 {
     public void Configure(EntityTypeBuilder<Conversation> builder)
     {
-        builder.ToTable("conversations");
+        builder.ToTable("conversations", table => table.HasCheckConstraint(
+            "CK_conversations_NormalizedRaDirectPair",
+            "\"DirectRaOneId\" IS NULL AND \"DirectRaTwoId\" IS NULL OR " +
+            "\"DirectRaOneId\" IS NOT NULL AND \"DirectRaTwoId\" IS NOT NULL AND \"DirectRaOneId\" < \"DirectRaTwoId\""));
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Type).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.Title).HasMaxLength(200);
         builder.HasOne(x => x.Section).WithMany(x => x.Conversations).HasForeignKey(x => x.SectionId);
+        builder.HasOne(x => x.ResidenceHall).WithMany().HasForeignKey(x => x.ResidenceHallId);
         builder.HasOne(x => x.CreatedByUser).WithMany(x => x.CreatedConversations).HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.DirectStudentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.DirectRaId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.DirectStudentId, x.DirectRaId })
+            .IsUnique()
+            .HasFilter("\"DirectStudentId\" IS NOT NULL AND \"DirectRaId\" IS NOT NULL");
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.DirectRaOneId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.DirectRaTwoId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.DirectRaOneId, x.DirectRaTwoId })
+            .IsUnique()
+            .HasFilter("\"DirectRaOneId\" IS NOT NULL AND \"DirectRaTwoId\" IS NOT NULL");
         builder.HasIndex(x => x.LimitedRaCreatorUserId)
             .IsUnique()
             .HasFilter("\"LimitedRaCreatorUserId\" IS NOT NULL AND \"IsActive\" = TRUE");

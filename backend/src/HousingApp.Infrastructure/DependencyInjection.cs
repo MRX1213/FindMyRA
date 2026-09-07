@@ -1,6 +1,7 @@
 using System.Text;
 using HousingApp.Application;
 using HousingApp.Application.Common.Interfaces;
+using HousingApp.Application.Services;
 using HousingApp.Domain.Enums;
 using HousingApp.Infrastructure.Authorization;
 using HousingApp.Infrastructure.Data;
@@ -28,6 +29,16 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<HousingDbContext>());
         services.AddScoped<IIdentityProvider, DevIdentityProvider>();
         services.AddScoped<ITokenService, JwtTokenService>();
+        services.AddSingleton<ILoginCodeProtector, LoginCodeProtector>();
+        services.AddSingleton<ILoginCodeEmailSender, SmtpLoginCodeEmailSender>();
+        services.AddSingleton<LoginCodeEmailQueue>();
+        services.AddSingleton<ILoginCodeEmailQueue>(provider => provider.GetRequiredService<LoginCodeEmailQueue>());
+        services.AddHostedService<LoginCodeEmailWorker>();
+        services.AddOptions<EmailLoginOptions>()
+            .Bind(configuration.GetSection(EmailLoginOptions.SectionName))
+            .Validate(options => options.AllowedDomains.Length > 0, "At least one school email domain is required.")
+            .Validate(options => options.CodeHashKey.Length >= 32, "Email login code hash key must be at least 32 characters.")
+            .ValidateOnStart();
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<IAssignmentAuthorizationService, AssignmentAuthorizationService>();
         services.AddScoped<IAuditService, AuditService>();

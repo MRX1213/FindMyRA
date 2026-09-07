@@ -1,8 +1,12 @@
 import 'package:findmyra_mobile/core/auth/auth_providers.dart';
+import 'package:findmyra_mobile/features/admin/presentation/student_account_provisioning_screen.dart';
+import 'package:findmyra_mobile/features/admin/presentation/housing_admin_widgets.dart';
 import 'package:findmyra_mobile/features/requests/data/request_models.dart';
 import 'package:findmyra_mobile/features/requests/data/request_providers.dart';
 import 'package:findmyra_mobile/features/requests/data/request_repository.dart';
+import 'package:findmyra_mobile/features/requests/data/task_providers.dart';
 import 'package:findmyra_mobile/features/requests/presentation/request_widgets.dart';
+import 'package:findmyra_mobile/features/requests/presentation/student_home_screen.dart';
 import 'package:findmyra_mobile/core/theme/pitt_colors.dart';
 import 'package:findmyra_mobile/shared/widgets/pitt_widgets.dart';
 import 'package:flutter/material.dart';
@@ -16,23 +20,39 @@ class RequestsScreen extends ConsumerWidget {
     final user = ref.watch(authControllerProvider).currentUser;
     final role = user?.role ?? 'Unknown';
 
-    final housing = user?.currentHousingAssignment;
-    final contextLine = housing == null
-        ? 'What can we help with today?'
-        : '${housing.sectionName} • ${housing.residenceHallName}';
-
     return Scaffold(
       body: role == 'Student'
-          ? StudentRequestsDashboard(
-              displayName:
-                  (user?.displayName ?? 'Panther').replaceFirst('Dev ', ''),
-              contextLine: contextLine,
-              supplyContent: const _SupplyTab(),
-              vacuumContent: const VacuumRequestPanel(),
-              activityContent: _RequestActivity(ref: ref),
-            )
-          : _StaffRequestDashboard(
-              role: role, displayName: user?.displayName ?? 'Staff', ref: ref),
+          ? const StudentHomeScreen()
+          : role == 'RA'
+              ? const _RaTasksScreen()
+              : _StaffRequestDashboard(
+                  role: role,
+                  displayName: user?.displayName ?? 'Staff',
+                  ref: ref),
+    );
+  }
+}
+
+class _RaTasksScreen extends ConsumerWidget {
+  const _RaTasksScreen();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tasks = ref.watch(assignedTasksProvider);
+    return tasks.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (_, __) => _LoadError(
+        message: 'RD tasks could not be loaded.',
+        onRetry: () => ref.invalidate(assignedTasksProvider),
+      ),
+      data: (items) => RaTasksDashboard(
+        studentRequests: _RequestActivity(ref: ref, canFulfill: true),
+        tasks: items,
+        onComplete: (taskId) async {
+          await ref.read(taskRepositoryProvider).complete(taskId);
+          ref.invalidate(assignedTasksProvider);
+        },
+      ),
     );
   }
 }
@@ -269,6 +289,17 @@ class _StaffRequestDashboard extends StatelessWidget {
             gold: true,
           ),
         ),
+        if (role == 'HousingAdmin')
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: HousingAdminAccountAction(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const StudentAccountProvisioningScreen(),
+                ),
+              ),
+            ),
+          ),
         Expanded(
           child: _RequestActivity(
             ref: ref,

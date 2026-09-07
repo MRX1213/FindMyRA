@@ -82,6 +82,7 @@ class ConversationCard extends StatelessWidget {
     required this.isGroup,
     required this.canManageMembers,
     this.onTap,
+    this.onManageMembers,
   });
 
   final String title;
@@ -89,6 +90,7 @@ class ConversationCard extends StatelessWidget {
   final bool isGroup;
   final bool canManageMembers;
   final VoidCallback? onTap;
+  final VoidCallback? onManageMembers;
 
   @override
   Widget build(BuildContext context) {
@@ -142,10 +144,12 @@ class ConversationCard extends StatelessWidget {
                           label: isGroup ? 'Group' : 'Direct',
                         ),
                         if (canManageMembers)
-                          const _ConversationTag(
-                            icon: Icons.admin_panel_settings_outlined,
-                            label: 'Manage members',
-                            gold: true,
+                          ActionChip(
+                            avatar: const Icon(
+                                Icons.admin_panel_settings_outlined,
+                                size: 16),
+                            label: const Text('Manage users'),
+                            onPressed: onManageMembers,
                           ),
                       ],
                     ),
@@ -161,6 +165,118 @@ class ConversationCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class RaCollaborationForm extends StatefulWidget {
+  const RaCollaborationForm({
+    super.key,
+    required this.options,
+    required this.onCreateGroup,
+    required this.onCreateDirect,
+    this.isSubmitting = false,
+  });
+
+  final RaCollaborationOptions options;
+  final Future<void> Function(
+      String hallId, String title, List<String> memberIds) onCreateGroup;
+  final Future<void> Function(String targetUserId) onCreateDirect;
+  final bool isSubmitting;
+
+  @override
+  State<RaCollaborationForm> createState() => _RaCollaborationFormState();
+}
+
+class _RaCollaborationFormState extends State<RaCollaborationForm> {
+  final _title = TextEditingController();
+  final Set<String> _selected = {};
+  String? _hallId;
+
+  @override
+  void initState() {
+    super.initState();
+    _hallId = widget.options.halls.firstOrNull?.id;
+    _title.addListener(_refresh);
+  }
+
+  void _refresh() => setState(() {});
+
+  @override
+  void dispose() {
+    _title.removeListener(_refresh);
+    _title.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hall =
+        widget.options.halls.where((item) => item.id == _hallId).firstOrNull;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Text('Building RA group',
+            style: Theme.of(context).textTheme.headlineSmall),
+        const Text(
+            'Only active RAs assigned to this building can be selected.'),
+        const SizedBox(height: 12),
+        if (widget.options.halls.length > 1)
+          DropdownButtonFormField<String>(
+            initialValue: _hallId,
+            decoration: const InputDecoration(labelText: 'Building'),
+            items: widget.options.halls
+                .map((item) =>
+                    DropdownMenuItem(value: item.id, child: Text(item.name)))
+                .toList(),
+            onChanged: widget.isSubmitting
+                ? null
+                : (value) => setState(() {
+                      _hallId = value;
+                      _selected.clear();
+                    }),
+          ),
+        TextField(
+          controller: _title,
+          maxLength: 200,
+          decoration: const InputDecoration(labelText: 'Group name'),
+        ),
+        ...?hall?.eligibleRas.map((ra) => CheckboxListTile(
+              value: _selected.contains(ra.id),
+              title: Text(ra.displayName),
+              onChanged: widget.isSubmitting
+                  ? null
+                  : (selected) => setState(() {
+                        selected == true
+                            ? _selected.add(ra.id)
+                            : _selected.remove(ra.id);
+                      }),
+            )),
+        FilledButton.icon(
+          onPressed: widget.isSubmitting ||
+                  _hallId == null ||
+                  _title.text.trim().isEmpty
+              ? null
+              : () => widget.onCreateGroup(
+                  _hallId!, _title.text.trim(), _selected.toList()),
+          icon: const Icon(Icons.group_add_outlined),
+          label: const Text('Create RA group'),
+        ),
+        const Divider(height: 36),
+        Text('Direct message an RA',
+            style: Theme.of(context).textTheme.titleLarge),
+        ...widget.options.directTargets.map((ra) => Semantics(
+              button: true,
+              label: 'Message ${ra.displayName}',
+              child: ListTile(
+                title: Text(ra.displayName),
+                trailing: const Icon(Icons.chat_bubble_outline),
+                onTap: widget.isSubmitting
+                    ? null
+                    : () => widget.onCreateDirect(ra.id),
+              ),
+            )),
+      ],
     );
   }
 }
@@ -364,23 +480,33 @@ class _GroupRosterPanelState extends State<GroupRosterPanel> {
                 : null,
           ),
         const Divider(height: 28),
-        Text('Students in this section',
+        Text(
+            widget.roster.type == 'BuildingRaGroup'
+                ? 'RAs in this building'
+                : 'Students in this section',
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 6),
         if (widget.roster.eligibleStudents.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
-              widget.roster.members.any((member) => member.role == 'Student')
-                  ? 'Every eligible student is already in this group.'
-                  : 'No active students are assigned to this section.',
+              widget.roster.type == 'BuildingRaGroup'
+                  ? widget.roster.members.any((member) => member.role == 'RA')
+                      ? 'Every eligible RA is already in this group.'
+                      : 'No other active RAs are assigned to this building.'
+                  : widget.roster.members
+                          .any((member) => member.role == 'Student')
+                      ? 'Every eligible student is already in this group.'
+                      : 'No active students are assigned to this section.',
             ),
           ),
         for (final student in widget.roster.eligibleStudents)
           ListTile(
             leading: PittInitialsAvatar(label: student.displayName, size: 42),
             title: Text(student.displayName),
-            subtitle: const Text('Eligible student'),
+            subtitle: Text(widget.roster.type == 'BuildingRaGroup'
+                ? 'Eligible RA'
+                : 'Eligible student'),
             trailing: IconButton.filledTonal(
               key: Key('add-${student.id}'),
               onPressed: _busyUserId == null
@@ -404,19 +530,17 @@ class _ConversationTag extends StatelessWidget {
   const _ConversationTag({
     required this.icon,
     required this.label,
-    this.gold = false,
   });
 
   final IconData icon;
   final String label;
-  final bool gold;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: gold ? PittColors.paleGold : PittColors.paleBlue,
+        color: PittColors.paleBlue,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(

@@ -97,11 +97,24 @@ Seeded housing follows the Pitt–Bradford residential layout. Building names ar
 | Central Park | Ernest Hemingway, Herman Melville, T.S. Eliot, and Gertrude Stein townhouse areas; Lester and Barbara Rice House; Sarah B. Dorn House | One RA per townhouse area, plus one RA per floor in Rice and Dorn (10 RAs) |
 | The North Side | Reed-Coit, F. Scott Fitzgerald, Willa Cather, James Baldwin, and William Faulkner houses | One RA per floor: three floors in Reed-Coit, Fitzgerald, and Cather; two in Baldwin and Faulkner (13 RAs) |
 
-The development seed exposes one Housing Admin, exactly three community RDs, and 35 section RAs. Six development students are distributed across representative coverage sections. Seed repair is idempotent, so existing Development databases receive the same halls, coverage sections, staff accounts, and active assignments on startup.
+The development seed exposes one Housing Admin, exactly three community RDs, and 35 section RAs. Development students are distributed across representative coverage sections. Each student automatically receives a private direct chat with the active RA or RAs covering their current section. Seed repair is idempotent, so existing Development databases receive the same halls, coverage sections, staff accounts, active assignments, and student–RA direct chats on startup.
 
 Authentication uses short-lived JWT access tokens and rotating refresh tokens. Tokens are stored in Flutter Secure Storage on device.
 
 University OIDC/OAuth SSO will replace dev login via the `IIdentityProvider` abstraction without redesigning the app.
+
+## Passwordless school-email login
+
+The public-test login flow uses a six-digit, 10-minute, one-time code sent to a pre-provisioned active user's school email. Start the Docker stack and open Mailpit at `http://localhost:8025` to inspect development emails; the application never returns or logs the code.
+
+Before a public deployment, configure:
+
+- `EmailLogin__AllowedDomains__0` (and `__1`, `__2`, etc. for additional school domains)
+- `EmailLogin__CodeHashKey` as a separate random secret of at least 32 characters
+- `Email__FromAddress` and `Email__FromName`
+- `Email__Smtp__Host`, `Email__Smtp__Port`, `Email__Smtp__UseTls`, `Email__Smtp__Username`, and `Email__Smtp__Password`
+
+The SMTP settings work with a transactional provider such as Amazon SES, Postmark, SendGrid, or another provider offering authenticated SMTP. Configure SPF, DKIM, and DMARC for the sending domain before inviting public testers. Do not use Mailpit or the Development environment in production.
 
 ## First milestone scope
 

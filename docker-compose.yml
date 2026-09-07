@@ -26,6 +26,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
@@ -35,8 +37,25 @@ services:
       JWT__SigningKey: ${JWT__SigningKey:-development-signing-key-min-32-chars-long!!}
       JWT__AccessTokenMinutes: ${JWT__AccessTokenMinutes:-15}
       JWT__RefreshTokenDays: ${JWT__RefreshTokenDays:-7}
+      EmailLogin__AllowedDomains__0: ${EMAIL_LOGIN_DOMAIN:-example.edu}
+      EmailLogin__CodeHashKey: ${EMAIL_LOGIN_CODE_HASH_KEY:-development-email-code-hash-key-32-chars!!}
+      Email__FromAddress: ${EMAIL_FROM_ADDRESS:-no-reply@findmyra.local}
+      Email__FromName: ${EMAIL_FROM_NAME:-FindMyRA}
+      Email__Smtp__Host: ${SMTP_HOST:-mailpit}
+      Email__Smtp__Port: ${SMTP_PORT:-1025}
+      Email__Smtp__UseTls: ${SMTP_USE_TLS:-false}
+      Email__Smtp__Username: ${SMTP_USERNAME:-}
+      Email__Smtp__Password: ${SMTP_PASSWORD:-}
     ports:
       - "${API_PORT:-8080}:8080"
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    container_name: findmyra-mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "${MAILPIT_UI_PORT:-8025}:8025"
 
 volumes:
   postgres_data:

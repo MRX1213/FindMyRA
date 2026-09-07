@@ -6,6 +6,9 @@
 - [x] Refresh token rotation with hashed storage
 - [x] Mobile tokens stored in secure device storage
 - [x] Dev auth isolated behind development flow; SSO abstraction prepared
+- [x] Passwordless school-email login for pre-provisioned active users
+- [x] Cryptographically random six-digit codes with keyed-HMAC storage, expiry, one-time use, attempt limits, and replay-concurrency protection
+- [x] Generic known/unknown account responses and layered email/IP request throttling
 - [ ] Production university OIDC/OAuth integration
 
 ## Authorization
@@ -45,6 +48,7 @@
 
 - [x] `.env.example` without real secrets
 - [x] JWT signing key from configuration
+- [x] Separate passwordless-code HMAC key and SMTP credentials from configuration
 - [ ] Secret management in production (Key Vault or equivalent)
 
 ## Equipment concurrency
