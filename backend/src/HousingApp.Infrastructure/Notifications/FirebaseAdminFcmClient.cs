@@ -65,7 +65,7 @@ public sealed class FirebaseAdminFcmClient : IFcmClient, IDisposable
         {
             cancellationToken.ThrowIfCancellationRequested();
             await messaging.SendAsync(message, cancellationToken).ConfigureAwait(false);
-            return FcmSendOutcome.Success();
+            return FcmSendOutcome.Succeeded();
         }
         catch (FirebaseMessagingException exception)
         {

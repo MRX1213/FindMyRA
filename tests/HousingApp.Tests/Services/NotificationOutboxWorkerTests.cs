@@ -15,7 +15,14 @@ public class NotificationOutboxWorkerTests
         await using var db = CreateDb();
         var userId = Guid.NewGuid();
         var notificationId = Guid.NewGuid();
+        var conversationId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
+        db.ConversationMembersSet.Add(new ConversationMember
+        {
+            ConversationId = conversationId,
+            UserId = userId,
+            JoinedAt = now
+        });
         db.UsersSet.Add(new User
         {
             Id = userId,
@@ -34,7 +41,7 @@ public class NotificationOutboxWorkerTests
             RecipientUserId = userId,
             EventType = NotificationEventType.ChatMessage,
             EntityId = Guid.NewGuid(),
-            RelatedEntityId = Guid.NewGuid(),
+            RelatedEntityId = conversationId,
             Title = "New message",
             Body = "You have new message",
             DeepLinkPath = "/communication/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
@@ -105,7 +112,14 @@ public class NotificationOutboxWorkerTests
         await using var db = CreateDb();
         var userId = Guid.NewGuid();
         var notificationId = Guid.NewGuid();
+        var conversationId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
+        db.ConversationMembersSet.Add(new ConversationMember
+        {
+            ConversationId = conversationId,
+            UserId = userId,
+            JoinedAt = now
+        });
         db.UsersSet.Add(new User
         {
             Id = userId,

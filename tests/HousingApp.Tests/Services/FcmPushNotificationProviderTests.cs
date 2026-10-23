@@ -54,7 +54,7 @@ public class FcmPushNotificationProviderTests
     [Fact]
     public async Task Enabled_fcm_sends_privacy_safe_title_body_and_data_only_ids()
     {
-        var client = new RecordingFcmClient { NextOutcome = FcmSendOutcome.Success() };
+        var client = new RecordingFcmClient { NextOutcome = FcmSendOutcome.Succeeded() };
         var provider = CreateProvider(
             new PushNotificationOptions
             {
@@ -195,7 +195,7 @@ public class FcmPushNotificationProviderTests
     private sealed class RecordingFcmClient : IFcmClient
     {
         public List<FcmSendCall> Calls { get; } = [];
-        public FcmSendOutcome NextOutcome { get; set; } = FcmSendOutcome.Success();
+        public FcmSendOutcome NextOutcome { get; set; } = FcmSendOutcome.Succeeded();
 
         public Task<FcmSendOutcome> SendAsync(
             string token,

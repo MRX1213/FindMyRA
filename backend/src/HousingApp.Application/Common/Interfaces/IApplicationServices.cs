@@ -153,7 +153,7 @@ public interface IFcmClient
 
 public sealed record FcmSendOutcome(bool Success, bool InvalidToken, string? Error)
 {
-    public static FcmSendOutcome Success() => new(true, false, null);
+    public static FcmSendOutcome Succeeded() => new(true, false, null);
 
     public static FcmSendOutcome Failure(string error, bool invalidToken) =>
         new(false, invalidToken, error);
