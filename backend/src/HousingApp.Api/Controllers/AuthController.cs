@@ -21,19 +21,22 @@ public class AuthController : ControllerBase
     private readonly IHostEnvironment _environment;
     private readonly IAuditService _auditService;
     private readonly EmailLoginService _emailLoginService;
+    private readonly ILogger<AuthController> _logger;
 
     public AuthController(
         AuthService authService,
         HousingDbContext dbContext,
         IHostEnvironment environment,
         IAuditService auditService,
-        EmailLoginService emailLoginService)
+        EmailLoginService emailLoginService,
+        ILogger<AuthController> logger)
     {
         _authService = authService;
         _dbContext = dbContext;
         _environment = environment;
         _auditService = auditService;
         _emailLoginService = emailLoginService;
+        _logger = logger;
     }
 
     /// <summary>
@@ -112,6 +115,8 @@ public class AuthController : ControllerBase
     {
         if (!await _emailLoginService.IsEligibleForEmailLoginAsync(request.Email, cancellationToken))
         {
+            EmailDeliveryDiagnostics.Write(_logger, "EmailCodeEligibilitySuppressed", null,
+                System.Diagnostics.Activity.Current?.TraceId.ToString() ?? HttpContext.TraceIdentifier, reason: "domain");
             return ControllerExtensions.BadRequestError(
                 "EMAIL_DOMAIN_NOT_ALLOWED",
                 "Use an approved school email address.",

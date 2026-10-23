@@ -34,7 +34,8 @@ public sealed record LoginCodeEmailMessage(
     string? Recipient,
     string Code,
     int CodeLifetimeMinutes,
-    EmailAuthPurpose Purpose);
+    EmailAuthPurpose Purpose,
+    string RequestTraceId = "");
 
 public interface ILoginCodeEmailQueue
 {

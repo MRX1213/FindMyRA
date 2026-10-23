@@ -1,5 +1,7 @@
 using System.Threading.Channels;
+using System.Net.Mail;
 using HousingApp.Application.Common.Interfaces;
+using HousingApp.Application.Services;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -10,7 +12,9 @@ public sealed class LoginCodeEmailQueue : ILoginCodeEmailQueue
     private readonly Channel<LoginCodeEmailMessage> _channel = Channel.CreateBounded<LoginCodeEmailMessage>(
         new BoundedChannelOptions(1_000)
         {
-            FullMode = BoundedChannelFullMode.DropWrite,
+            // TryWrite stays nonblocking and returns false when full; DropWrite reports
+            // success even when discarding the new code.
+            FullMode = BoundedChannelFullMode.Wait,
             SingleReader = true,
             SingleWriter = false
         });
@@ -41,8 +45,10 @@ public sealed class LoginCodeEmailWorker : BackgroundService
     {
         await foreach (var message in _queue.ReadAllAsync(stoppingToken))
         {
+            EmailDeliveryDiagnostics.Write(_logger, "EmailCodeWorkerProcessing", message.ChallengeId, message.RequestTraceId, message.Purpose.ToString());
             if (message.Recipient is null)
             {
+                EmailDeliveryDiagnostics.Write(_logger, "EmailCodeWorkerSuppressed", message.ChallengeId, message.RequestTraceId, reason: "inactive");
                 continue;
             }
 
@@ -54,6 +60,9 @@ public sealed class LoginCodeEmailWorker : BackgroundService
                     message.CodeLifetimeMinutes,
                     message.Purpose,
                     stoppingToken);
+                // The SMTP adapter returns only after SendMailAsync completes. This is
+                // provider acceptance, not proof of inbox delivery or a Sent Items copy.
+                EmailDeliveryDiagnostics.Write(_logger, "EmailCodeSmtpAccepted", message.ChallengeId, message.RequestTraceId, message.Purpose.ToString());
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -61,10 +70,9 @@ public sealed class LoginCodeEmailWorker : BackgroundService
             }
             catch (Exception exception)
             {
-                _logger.LogError(
-                    exception,
-                    "Login-code email delivery failed for challenge {ChallengeId}.",
-                    message.ChallengeId);
+                EmailDeliveryDiagnostics.Write(_logger, "EmailCodeSmtpFailed", message.ChallengeId, message.RequestTraceId,
+                    message.Purpose.ToString(), exceptionType: exception.GetType().Name,
+                    smtpStatus: exception is SmtpException smtp ? (int)smtp.StatusCode : null, level: LogLevel.Error);
             }
         }
     }

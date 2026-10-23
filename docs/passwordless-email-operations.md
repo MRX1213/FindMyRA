@@ -73,6 +73,27 @@ If the API is behind a reverse proxy, set each trusted proxy address as `Reverse
 
 The queue intentionally holds plaintext codes only in process memory long enough for delivery; it never persists or logs them. If the API stops after accepting a request but before SMTP delivery, that queued message is lost and the tester must request another after the cooldown. Monitor worker delivery errors during the pilot.
 
+## Privacy-safe delivery diagnostics
+
+The `EmailCode*` structured events are server-private operational diagnostics. They contain only challenge ID (or null when the controller rejects a domain before issuing one), request trace ID, purpose, controlled reason, exception type and numeric SMTP status. No email, name, code, password, IP, hash of an identifier, message body, exception message or exception object is logged. Request trace IDs follow the server Activity across the in-memory queue; challenge IDs link retries and reused challenges. Restrict log access and retention: these IDs can still be correlated with private database records.
+
+- `EmailCodeEligibilitySuppressed`: `domain` or `inactive` (the HTTP domain rejection remains 400; eligible inactive accounts still get generic 202).
+- `EmailCodeCooldownSuppressed`, `EmailCodeEmailQuotaSuppressed`, `EmailCodeIpQuotaSuppressed`: every applicable gate is recorded; public responses and limits are unchanged.
+- `EmailCodeConcurrentChallengeReused`: a concurrent challenge won; no second email is queued.
+- `EmailCodeQueueAccepted`, `EmailCodeQueueRejected`: bounded in-memory admission or rejection (`full` / `exception`). Null-recipient inactive-account work remains queued for policy compatibility and is later suppressed, not sent. The 1,000-item queue now rejects overflow nonblockingly; it no longer silently drops a write while reporting success.
+- `EmailCodeWorkerProcessing`, `EmailCodeWorkerSuppressed`: dequeued attempt or null-recipient skip.
+- `EmailCodeSmtpAccepted`, `EmailCodeSmtpFailed`: sender returned from `SendMailAsync`, or failed with exception type and numeric SMTP status only. **SMTP accepted is not delivered**: it proves neither inbox arrival nor an Outlook Sent Items copy. Provider message trace/bounce/quarantine evidence is needed after acceptance. Worker shutdown cancellation is not reported as SMTP failure.
+
+After an authorized push, server pull and rebuild (none performed by the diagnostics change), filter Ubuntu API logs with:
+
+```bash
+cd /opt/findmyra
+docker compose --env-file .env.staging -f docker-compose.yml -f docker-compose.staging.yml \
+  logs --since=30m --no-color api 2>&1 | grep -E 'EmailCode(EligibilitySuppressed|CooldownSuppressed|EmailQuotaSuppressed|IpQuotaSuppressed|ConcurrentChallengeReused|QueueAccepted|QueueRejected|WorkerProcessing|WorkerSuppressed|SmtpAccepted|SmtpFailed)'
+```
+
+Information logging must be enabled for `HousingApp.Application.Services.EmailLoginService`, `HousingApp.Api.Controllers.AuthController` and `HousingApp.Infrastructure.Identity.LoginCodeEmailWorker`. A worker event can race ahead of the admission log; correlate IDs rather than assuming cross-thread line order. An empty error search does not establish queueing or SMTP acceptance. The queue is not durable; a restart can lose accepted work.
+
 ## Development verification
 
 Docker Compose includes Mailpit. Start the stack and inspect captured development messages:

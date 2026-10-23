@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using HousingApp.Application.Common.Interfaces;
 using HousingApp.Application.DTOs.Auth;
@@ -63,9 +64,11 @@ public sealed class EmailLoginService
         var now = _timeProvider.GetUtcNow();
         var expiresAt = now.AddMinutes(_options.CodeLifetimeMinutes);
         var responseId = Guid.NewGuid();
+        var requestTraceId = Activity.Current?.TraceId.ToString() ?? Guid.NewGuid().ToString("N");
 
         if (!await IsEligibleForEmailLoginAsync(normalizedEmail, cancellationToken))
         {
+            EmailDeliveryDiagnostics.Write(_logger, "EmailCodeEligibilitySuppressed", responseId, requestTraceId, reason: "domain");
             return new EmailCodeRequestResponse(responseId, AcceptedMessage, expiresAt);
         }
 
@@ -86,6 +89,10 @@ public sealed class EmailLoginService
 
         if (tooManyForEmail || tooManyForIp || cooldownApplies)
         {
+            var suppressedId = cooldownApplies ? latestChallenge!.Id : responseId;
+            if (tooManyForEmail) EmailDeliveryDiagnostics.Write(_logger, "EmailCodeEmailQuotaSuppressed", suppressedId, requestTraceId);
+            if (tooManyForIp) EmailDeliveryDiagnostics.Write(_logger, "EmailCodeIpQuotaSuppressed", suppressedId, requestTraceId);
+            if (cooldownApplies) EmailDeliveryDiagnostics.Write(_logger, "EmailCodeCooldownSuppressed", suppressedId, requestTraceId);
             return new EmailCodeRequestResponse(
                 cooldownApplies ? latestChallenge!.Id : responseId,
                 AcceptedMessage,
@@ -103,6 +110,8 @@ public sealed class EmailLoginService
             ? EmailAuthPurpose.Login
             : EmailAuthPurpose.Registration;
         var shouldDeliverCode = !isInactiveAccount;
+        if (isInactiveAccount)
+            EmailDeliveryDiagnostics.Write(_logger, "EmailCodeEligibilitySuppressed", responseId, requestTraceId, reason: "inactive");
         var challenge = new EmailLoginChallenge
         {
             Id = responseId,
@@ -141,6 +150,7 @@ public sealed class EmailLoginService
                 throw;
             }
 
+            EmailDeliveryDiagnostics.Write(_logger, "EmailCodeConcurrentChallengeReused", concurrentlyIssued.Id, requestTraceId);
             return new EmailCodeRequestResponse(
                 concurrentlyIssued.Id,
                 AcceptedMessage,
@@ -151,6 +161,7 @@ public sealed class EmailLoginService
             ? activeUser?.Email ?? normalizedEmail
             : null;
         var queued = false;
+        string? queueExceptionType = null;
         try
         {
             queued = _emailQueue.TryEnqueue(new LoginCodeEmailMessage(
@@ -158,18 +169,20 @@ public sealed class EmailLoginService
                 recipient,
                 code,
                 _options.CodeLifetimeMinutes,
-                purpose));
+                purpose,
+                requestTraceId));
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "Login-code email queue failed for challenge {ChallengeId}.", challenge.Id);
+            queueExceptionType = exception.GetType().Name;
         }
 
         if (!queued)
         {
             challenge.ConsumedAt = now;
             await _dbContext.SaveChangesAsync(cancellationToken);
-            _logger.LogError("Login-code email was not queued for challenge {ChallengeId}.", challenge.Id);
+            EmailDeliveryDiagnostics.Write(_logger, "EmailCodeQueueRejected", challenge.Id, requestTraceId, purpose.ToString(),
+                reason: queueExceptionType is null ? "full" : "exception", exceptionType: queueExceptionType, level: LogLevel.Error);
             await _auditService.LogAsync(
                 activeUser?.Id,
                 "auth.email_code_delivery",
@@ -180,6 +193,7 @@ public sealed class EmailLoginService
             return new EmailCodeRequestResponse(responseId, AcceptedMessage, expiresAt);
         }
 
+        EmailDeliveryDiagnostics.Write(_logger, "EmailCodeQueueAccepted", challenge.Id, requestTraceId, purpose.ToString());
         await _auditService.LogAsync(
             activeUser?.Id,
             "auth.email_code_requested",
