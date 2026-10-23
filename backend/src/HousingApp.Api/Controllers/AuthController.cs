@@ -89,7 +89,7 @@ public class AuthController : ControllerBase
 
         var users = await _dbContext.UsersSet
             .AsNoTracking()
-            .Where(u => u.IsActive)
+            .Where(u => u.IsActive && !u.IsOwner)
             .OrderBy(u => u.Role)
             .ThenBy(u => u.DisplayName)
             .Select(u => new DevUserSummary(
@@ -110,7 +110,7 @@ public class AuthController : ControllerBase
         [FromBody] EmailCodeRequest request,
         CancellationToken cancellationToken)
     {
-        if (!_emailLoginService.IsAllowedSchoolEmail(request.Email))
+        if (!await _emailLoginService.IsEligibleForEmailLoginAsync(request.Email, cancellationToken))
         {
             return ControllerExtensions.BadRequestError(
                 "EMAIL_DOMAIN_NOT_ALLOWED",
@@ -164,7 +164,7 @@ public class AuthController : ControllerBase
         }
 
         var user = await _dbContext.UsersSet
-            .FirstOrDefaultAsync(item => item.Id == userId && item.IsActive, cancellationToken);
+            .FirstOrDefaultAsync(item => item.Id == userId && item.IsActive && !item.IsOwner, cancellationToken);
         if (user is null)
         {
             return ControllerExtensions.NotFoundError(
@@ -173,6 +173,12 @@ public class AuthController : ControllerBase
                 HttpContext);
         }
 
+        if (user.Role != role)
+        {
+            foreach (var session in await _dbContext.RefreshTokensSet
+                         .Where(t => t.UserId == userId && t.RevokedAt == null).ToListAsync(cancellationToken))
+                session.RevokedAt = DateTimeOffset.UtcNow;
+        }
         user.Role = role;
         user.UpdatedAt = DateTimeOffset.UtcNow;
         await _dbContext.SaveChangesAsync(cancellationToken);

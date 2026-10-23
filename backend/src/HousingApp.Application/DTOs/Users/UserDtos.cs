@@ -7,6 +7,13 @@ public record CurrentUserResponse(
     string DisplayName,
     string Role,
     bool IsActive,
+    bool IsOwner,
+    bool NeedsOnboarding,
+    bool IsOnboardingComplete,
+    string? FirstName,
+    string? LastName,
+    string? ClassStanding,
+    SelfReportedHousingDto? SelfReportedHousing,
     CurrentHousingAssignmentDto? CurrentHousingAssignment,
     CurrentStaffAssignmentDto? CurrentStaffAssignment);
 

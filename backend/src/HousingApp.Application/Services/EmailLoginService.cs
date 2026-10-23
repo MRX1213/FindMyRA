@@ -64,7 +64,7 @@ public sealed class EmailLoginService
         var expiresAt = now.AddMinutes(_options.CodeLifetimeMinutes);
         var responseId = Guid.NewGuid();
 
-        if (!IsAllowedNormalizedSchoolEmail(normalizedEmail))
+        if (!await IsEligibleForEmailLoginAsync(normalizedEmail, cancellationToken))
         {
             return new EmailCodeRequestResponse(responseId, AcceptedMessage, expiresAt);
         }
@@ -92,15 +92,24 @@ public sealed class EmailLoginService
                 cooldownApplies ? latestChallenge!.ExpiresAt : expiresAt);
         }
 
-        var user = await _dbContext.Users.FirstOrDefaultAsync(
-            item => item.IsActive && item.NormalizedEmail == normalizedEmail,
+        var existingUser = await _dbContext.Users.FirstOrDefaultAsync(
+            item => item.NormalizedEmail == normalizedEmail,
             cancellationToken);
+        var activeUser = existingUser is { IsActive: true } ? existingUser : null;
+        var isInactiveAccount = existingUser is { IsActive: false };
+        // Classify before queueing: existing account => Login; unknown allowed-domain => Registration.
+        // Inactive accounts stay inactive: accept generically but do not deliver a usable code.
+        var purpose = existingUser is not null
+            ? EmailAuthPurpose.Login
+            : EmailAuthPurpose.Registration;
+        var shouldDeliverCode = !isInactiveAccount;
         var challenge = new EmailLoginChallenge
         {
             Id = responseId,
-            UserId = user?.Id,
+            UserId = activeUser?.Id,
             NormalizedEmail = normalizedEmail,
             RequestIpHash = ipHash,
+            Purpose = purpose,
             CreatedAt = now,
             ExpiresAt = expiresAt
         };
@@ -138,14 +147,18 @@ public sealed class EmailLoginService
                 concurrentlyIssued.ExpiresAt);
         }
 
+        var recipient = shouldDeliverCode
+            ? activeUser?.Email ?? normalizedEmail
+            : null;
         var queued = false;
         try
         {
             queued = _emailQueue.TryEnqueue(new LoginCodeEmailMessage(
                 challenge.Id,
-                user?.Email,
+                recipient,
                 code,
-                expiresAt));
+                _options.CodeLifetimeMinutes,
+                purpose));
         }
         catch (Exception exception)
         {
@@ -158,7 +171,7 @@ public sealed class EmailLoginService
             await _dbContext.SaveChangesAsync(cancellationToken);
             _logger.LogError("Login-code email was not queued for challenge {ChallengeId}.", challenge.Id);
             await _auditService.LogAsync(
-                user?.Id,
+                activeUser?.Id,
                 "auth.email_code_delivery",
                 "EmailLoginChallenge",
                 challenge.Id.ToString(),
@@ -168,12 +181,16 @@ public sealed class EmailLoginService
         }
 
         await _auditService.LogAsync(
-            user?.Id,
+            activeUser?.Id,
             "auth.email_code_requested",
             "EmailLoginChallenge",
             challenge.Id.ToString(),
             AuditResult.Success,
-            new { EligibleAccount = user is not null },
+            new
+            {
+                EligibleAccount = activeUser is not null,
+                SelfRegistrationCandidate = activeUser is null && shouldDeliverCode
+            },
             cancellationToken);
 
         return new EmailCodeRequestResponse(responseId, AcceptedMessage, expiresAt);
@@ -193,11 +210,15 @@ public sealed class EmailLoginService
             challenge.ConsumedAt is not null ||
             challenge.ExpiresAt <= now ||
             challenge.FailedAttempts >= _options.MaxVerificationAttempts ||
-            challenge.NormalizedEmail != normalizedEmail ||
-            challenge.User is null ||
-            !challenge.User.IsActive)
+            challenge.NormalizedEmail != normalizedEmail)
         {
             await AuditVerificationFailureAsync(challenge?.UserId, request.ChallengeId, cancellationToken);
+            return null;
+        }
+
+        if (challenge.User is { IsActive: false })
+        {
+            await AuditVerificationFailureAsync(challenge.UserId, request.ChallengeId, cancellationToken);
             return null;
         }
 
@@ -222,11 +243,44 @@ public sealed class EmailLoginService
             return null;
         }
 
+        // Consume the challenge before account creation / token issuance so concurrent
+        // verification attempts cannot both succeed or create duplicate students.
         challenge.ConsumedAt = now;
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return null;
+        }
+
+        User user;
+        try
+        {
+            user = await ResolveOrCreateStudentAsync(challenge, normalizedEmail, now, cancellationToken);
+        }
+        catch (DbUpdateException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            await AuditVerificationFailureAsync(challenge.UserId, challenge.Id, cancellationToken);
+            return null;
+        }
+
+        if (!user.IsActive)
+        {
+            await AuditVerificationFailureAsync(user.Id, challenge.Id, cancellationToken);
+            return null;
+        }
+
+        challenge.UserId = user.Id;
         TokenResponse tokens;
         try
         {
-            tokens = await IssueTokensAsync(challenge.User, cancellationToken);
+            tokens = await IssueTokensAsync(user, cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -234,24 +288,89 @@ public sealed class EmailLoginService
         }
 
         await _auditService.LogAsync(
-            challenge.UserId,
+            user.Id,
             "auth.email_code_verified",
             "User",
-            challenge.UserId?.ToString(),
+            user.Id.ToString(),
             AuditResult.Success,
             cancellationToken: cancellationToken);
         return tokens;
     }
 
+    private async Task<User> ResolveOrCreateStudentAsync(
+        EmailLoginChallenge challenge,
+        string normalizedEmail,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        // Re-check live account state at verification time to handle races after request.
+        var existing = await _dbContext.Users.FirstOrDefaultAsync(
+            item => item.NormalizedEmail == normalizedEmail,
+            cancellationToken);
+
+        if (existing is not null)
+        {
+            // Never overwrite role, profile, or assignments for an existing identity.
+            return existing;
+        }
+
+        if (challenge.Purpose != EmailAuthPurpose.Registration)
+        {
+            throw new InvalidOperationException("Login challenge has no matching active account.");
+        }
+
+        var student = new User
+        {
+            Id = Guid.NewGuid(),
+            UniversityUserId = $"pending:{normalizedEmail}",
+            Email = normalizedEmail,
+            NormalizedEmail = normalizedEmail,
+            DisplayName = DerivePendingDisplayName(normalizedEmail),
+            Role = UserRole.Student,
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        _dbContext.AddUser(student);
+
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return student;
+        }
+        catch (DbUpdateException)
+        {
+            _dbContext.ClearTrackedChanges();
+            var raced = await _dbContext.Users.FirstOrDefaultAsync(
+                item => item.NormalizedEmail == normalizedEmail,
+                cancellationToken);
+            if (raced is null)
+            {
+                throw;
+            }
+
+            return raced;
+        }
+    }
+
+    private static string DerivePendingDisplayName(string normalizedEmail)
+    {
+        var separator = normalizedEmail.IndexOf('@');
+        var local = separator > 0 ? normalizedEmail[..separator] : normalizedEmail;
+        return string.IsNullOrWhiteSpace(local) ? "Student" : local;
+    }
+
     private async Task<TokenResponse> IssueTokensAsync(User user, CancellationToken cancellationToken)
     {
-        var (accessToken, expiresAt) = _tokenService.CreateAccessToken(user);
+        var sessionId = Guid.NewGuid();
+        var (accessToken, expiresAt) = _tokenService.CreateAccessToken(user, sessionId, emailVerified: true);
         var refreshToken = _tokenService.GenerateRefreshToken();
         _dbContext.AddRefreshToken(new RefreshToken
         {
-            Id = Guid.NewGuid(),
+            Id = sessionId,
             UserId = user.Id,
-            TokenHash = _tokenService.HashToken(refreshToken),
+            // Persist authentication provenance so dev refresh sessions cannot become owner sessions.
+            TokenHash = "otp:" + _tokenService.HashToken(refreshToken),
             ExpiresAt = _timeProvider.GetUtcNow().AddDays(7),
             CreatedAt = _timeProvider.GetUtcNow()
         });
@@ -269,6 +388,23 @@ public sealed class EmailLoginService
             cancellationToken: cancellationToken);
 
     public bool IsAllowedSchoolEmail(string email) => IsAllowedNormalizedSchoolEmail(NormalizeEmail(email));
+
+    /// <summary>
+    /// School-domain allowlist, plus exact normalized email of the active singleton owner
+    /// (personal Gmail exception). Never opens all of gmail.com for self-registration.
+    /// </summary>
+    public async Task<bool> IsEligibleForEmailLoginAsync(string email, CancellationToken cancellationToken = default)
+    {
+        var normalized = NormalizeEmail(email);
+        if (IsAllowedNormalizedSchoolEmail(normalized))
+        {
+            return true;
+        }
+
+        return await _dbContext.Users.AsNoTracking().AnyAsync(
+            user => user.IsOwner && user.IsActive && user.NormalizedEmail == normalized,
+            cancellationToken);
+    }
 
     private bool IsAllowedNormalizedSchoolEmail(string normalizedEmail)
     {

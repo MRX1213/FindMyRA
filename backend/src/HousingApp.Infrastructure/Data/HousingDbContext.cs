@@ -30,6 +30,9 @@ public class HousingDbContext : DbContext, IApplicationDbContext
     public DbSet<ConversationMember> ConversationMembersSet => Set<ConversationMember>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<InAppNotification> InAppNotifications => Set<InAppNotification>();
+    public DbSet<NotificationOutboxEntry> NotificationOutboxEntries => Set<NotificationOutboxEntry>();
+    public DbSet<DevicePushToken> DevicePushTokens => Set<DevicePushToken>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<RefreshToken> RefreshTokensSet => Set<RefreshToken>();
     public DbSet<EmailLoginChallenge> EmailLoginChallengesSet => Set<EmailLoginChallenge>();
@@ -41,12 +44,58 @@ public class HousingDbContext : DbContext, IApplicationDbContext
     IQueryable<Conversation> IApplicationDbContext.Conversations => ConversationsSet;
     IQueryable<ConversationMember> IApplicationDbContext.ConversationMembers => ConversationMembersSet;
     IQueryable<Section> IApplicationDbContext.Sections => SectionsSet;
+    IQueryable<ResidenceHall> IApplicationDbContext.ResidenceHalls => ResidenceHalls;
     IQueryable<RefreshToken> IApplicationDbContext.RefreshTokens => RefreshTokensSet;
     IQueryable<EmailLoginChallenge> IApplicationDbContext.EmailLoginChallenges => EmailLoginChallengesSet;
+    IQueryable<InAppNotification> IApplicationDbContext.InAppNotifications => InAppNotifications;
+    IQueryable<NotificationOutboxEntry> IApplicationDbContext.NotificationOutboxEntries => NotificationOutboxEntries;
+    IQueryable<DevicePushToken> IApplicationDbContext.DevicePushTokens => DevicePushTokens;
 
+    public void AddUser(User user) => UsersSet.Add(user);
     public void AddRefreshToken(RefreshToken token) => RefreshTokensSet.Add(token);
     public void AddEmailLoginChallenge(EmailLoginChallenge challenge) => EmailLoginChallengesSet.Add(challenge);
+    public void AddHousingAssignment(HousingAssignment assignment) => HousingAssignmentsSet.Add(assignment);
+    public void AddStaffAssignment(StaffAssignment assignment) => StaffAssignmentsSet.Add(assignment);
+    public void AddInAppNotification(InAppNotification notification) => InAppNotifications.Add(notification);
+    public void AddNotificationOutboxEntry(NotificationOutboxEntry entry) => NotificationOutboxEntries.Add(entry);
+    public void AddDevicePushToken(DevicePushToken token) => DevicePushTokens.Add(token);
     public void ClearTrackedChanges() => ChangeTracker.Clear();
+
+    public async Task<T> ExecuteSerializableAsync<T>(Func<Task<T>> operation, CancellationToken cancellationToken = default)
+    {
+        if (!Database.IsRelational())
+        {
+            // InMemory supports behavior tests only, not transactional guarantees.
+            return await operation();
+        }
+
+        if (Database.CurrentTransaction is not null)
+            throw new InvalidOperationException("Security mutations must own their transaction.");
+
+        if (ChangeTracker.HasChanges())
+            throw new InvalidOperationException("Security mutations require a clean unit of work.");
+        ChangeTracker.Clear(); // Never authorize or version-check a previously tracked snapshot.
+        await using var transaction = await Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, cancellationToken);
+        try
+        {
+            await AcquireStudentRaProvisioningLockAsync(true, cancellationToken);
+            var result = await operation();
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        }
+        catch (Exception exception)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            ChangeTracker.Clear();
+            if (exception is DbUpdateConcurrencyException || IsTransactionConflict(exception))
+                throw new MutationConflictException("Concurrent mutation; reload and retry.", exception);
+            throw;
+        }
+    }
+
+    private static bool IsTransactionConflict(Exception exception) =>
+        exception is Npgsql.PostgresException { SqlState: "40001" or "40P01" or "23505" } ||
+        (exception.InnerException is not null && IsTransactionConflict(exception.InnerException));
 
     public IDisposable SuppressStudentRaConversationProvisioning()
     {

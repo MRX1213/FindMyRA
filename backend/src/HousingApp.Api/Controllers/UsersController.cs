@@ -41,4 +41,46 @@ public class UsersController : ControllerBase
 
         return Ok(profile);
     }
+
+    [HttpPut("me/onboarding")]
+    [ProducesResponseType(typeof(CurrentUserResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CurrentUserResponse>> UpdateOnboarding(
+        [FromBody] UpdateOnboardingRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (_currentUserService.UserId is null)
+        {
+            return ControllerExtensions.UnauthorizedError("AUTH_REQUIRED", "Authentication is required.", HttpContext);
+        }
+
+        var result = await _userProfileService.UpdateOnboardingAsync(
+            _currentUserService.UserId.Value,
+            request,
+            cancellationToken);
+
+        if (!result.Succeeded)
+        {
+            return result.ErrorCode switch
+            {
+                "USER_NOT_FOUND" => ControllerExtensions.NotFoundError(
+                    result.ErrorCode,
+                    result.ErrorMessage!,
+                    HttpContext),
+                "ONBOARDING_NOT_APPLICABLE" => ControllerExtensions.ForbiddenError(
+                    result.ErrorCode,
+                    result.ErrorMessage!,
+                    HttpContext),
+                _ => ControllerExtensions.BadRequestError(
+                    result.ErrorCode!,
+                    result.ErrorMessage!,
+                    HttpContext)
+            };
+        }
+
+        return Ok(result.Profile!);
+    }
 }

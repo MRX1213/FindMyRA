@@ -30,7 +30,25 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
     private async Task<HttpClient> ClientForAsync(Guid userId)
     {
         var client = _factory.CreateClient();
-        var token = await TestAuthHelper.LoginAsync(client, userId);
+        using var scope = _factory.Services.CreateScope();
+        var user = await scope.ServiceProvider.GetRequiredService<HousingDbContext>().UsersSet.AsNoTracking().SingleAsync(u => u.Id == userId);
+        string token;
+        if (user.IsOwner)
+        {
+            var request = await client.PostAsJsonAsync("/api/v1/auth/email-code/request", new { email = user.Email });
+            request.EnsureSuccessStatusCode();
+            using var challenge = JsonDocument.Parse(await request.Content.ReadAsStringAsync());
+            var verified = await client.PostAsJsonAsync("/api/v1/auth/email-code/verify", new
+            {
+                email = user.Email,
+                challengeId = challenge.RootElement.GetProperty("challengeId").GetGuid(),
+                code = _factory.LoginCodeEmailSender.CodeFor(user.Email)
+            });
+            verified.EnsureSuccessStatusCode();
+            token = (await verified.Content.ReadFromJsonAsync<HousingApp.Application.DTOs.Auth.TokenResponse>())!.AccessToken;
+        }
+        else
+            token = await TestAuthHelper.LoginAsync(client, userId);
         TestAuthHelper.SetBearerToken(client, token);
         return client;
     }
@@ -657,7 +675,7 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
             Assert.True(provisionedConversation.IsActive);
             Assert.Equal(DevelopmentSeedIds.NorthSectionAId, provisionedConversation.SectionId);
             Assert.Equal(
-                [DevelopmentSeedIds.RaNorthAId, studentId],
+                new[] { DevelopmentSeedIds.RaNorthAId, studentId }.Order().ToArray(),
                 provisionedConversation.Members
                     .Where(member => member.LeftAt == null)
                     .Select(member => member.UserId)
@@ -1138,7 +1156,7 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
         }
         var inactiveCreatorSend = await client.PostAsJsonAsync(
             $"/api/v1/conversations/{conversationId}/messages", new { body = "stale token" });
-        Assert.Equal(HttpStatusCode.Forbidden, inactiveCreatorSend.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, inactiveCreatorSend.StatusCode);
     }
 
     [Fact]
@@ -1288,8 +1306,9 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
     }
 
     [Fact]
-    public async Task Housing_admin_can_provision_student_account_with_active_housing_placement()
+    public async Task Owner_can_provision_student_account_with_active_housing_placement()
     {
+        await SetSingletonOwnerAsync(DevelopmentSeedIds.HousingAdminId);
         using var client = await ClientForAsync(DevelopmentSeedIds.HousingAdminId);
         var email = $"new.student.{Guid.NewGuid():N}@example.edu";
 
@@ -1344,6 +1363,50 @@ public class Phase2IntegrationTests : IClassFixture<CustomWebApplicationFactory>
             });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Non_owner_housing_admin_cannot_provision_student_account()
+    {
+        await ClearOwnersAsync();
+        using var client = await ClientForAsync(DevelopmentSeedIds.HousingAdminId);
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/admin/student-accounts",
+            new
+            {
+                displayName = "Unauthorized Student",
+                email = $"unauthorized.admin.{Guid.NewGuid():N}@example.edu",
+                sectionId = DevelopmentSeedIds.NorthSectionAId
+            });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    private async Task SetSingletonOwnerAsync(Guid userId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
+        foreach (var owner in db.UsersSet.Where(user => user.IsOwner))
+        {
+            owner.IsOwner = false;
+        }
+
+        var user = await db.UsersSet.SingleAsync(item => item.Id == userId);
+        user.IsOwner = true;
+        user.IsActive = true;
+        await db.SaveChangesAsync();
+    }
+
+    private async Task ClearOwnersAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<HousingDbContext>();
+        foreach (var owner in db.UsersSet.Where(user => user.IsOwner))
+        {
+            owner.IsOwner = false;
+        }
+
+        await db.SaveChangesAsync();
     }
 }
 

@@ -1,6 +1,8 @@
 using HousingApp.Api.Extensions;
 using HousingApp.Application;
 using HousingApp.Application.Common.Interfaces;
+using HousingApp.Application.Services;
+using HousingApp.Application.Supply;
 using HousingApp.Domain.Entities;
 using HousingApp.Domain.Enums;
 using HousingApp.Infrastructure.Data;
@@ -18,17 +20,23 @@ public class SupplyRequestsController : ControllerBase
     private readonly HousingDbContext _dbContext;
     private readonly ICurrentUserService _currentUserService;
     private readonly IAssignmentAuthorizationService _authorizationService;
+    private readonly ISupplyCatalogEligibilityService _supplyCatalogEligibility;
+    private readonly INotificationDispatchService _notificationDispatchService;
     private readonly TimeProvider _timeProvider;
 
     public SupplyRequestsController(
         HousingDbContext dbContext,
         ICurrentUserService currentUserService,
         IAssignmentAuthorizationService authorizationService,
+        ISupplyCatalogEligibilityService supplyCatalogEligibility,
+        INotificationDispatchService notificationDispatchService,
         TimeProvider timeProvider)
     {
         _dbContext = dbContext;
         _currentUserService = currentUserService;
         _authorizationService = authorizationService;
+        _supplyCatalogEligibility = supplyCatalogEligibility;
+        _notificationDispatchService = notificationDispatchService;
         _timeProvider = timeProvider;
     }
 
@@ -84,6 +92,18 @@ public class SupplyRequestsController : ControllerBase
         if (sectionId is null)
         {
             return ControllerExtensions.BadRequestError("ACTIVE_ASSIGNMENT_REQUIRED", "An active housing assignment is required.", HttpContext);
+        }
+
+        var restrictedIds = await _supplyCatalogEligibility.GetRestrictedSupplyItemIdsAsync(
+            studentId,
+            role,
+            cancellationToken);
+        if (requestedItems.Any(item => restrictedIds.Contains(item.SupplyItemId)))
+        {
+            return ControllerExtensions.BadRequestError(
+                LivingstonAlexanderSupplyRestriction.RestrictedItemErrorCode,
+                LivingstonAlexanderSupplyRestriction.RestrictedItemErrorMessage,
+                HttpContext);
         }
 
         var requestedIds = requestedItems.Select(item => item.SupplyItemId).Distinct().ToList();
@@ -159,6 +179,11 @@ public class SupplyRequestsController : ControllerBase
         };
 
         _dbContext.SupplyRequestsSet.Add(supplyRequest);
+        await _notificationDispatchService.DispatchSupplyRequestSubmittedAsync(
+            supplyRequest.Id,
+            supplyRequest.SectionId,
+            studentId,
+            cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
         if (quotaTransaction is not null)
         {
@@ -246,6 +271,10 @@ public class SupplyRequestsController : ControllerBase
             request.Status = SupplyRequestStatus.Completed;
             request.CompletedAt = now;
             request.UpdatedAt = now;
+            await _notificationDispatchService.DispatchSupplyRequestFulfilledAsync(
+                request.Id,
+                request.StudentId,
+                cancellationToken);
             await _dbContext.SaveChangesAsync(cancellationToken);
         }
 

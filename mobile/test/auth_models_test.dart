@@ -24,6 +24,12 @@ void main() {
       'displayName': 'Dev Student One',
       'role': 'Student',
       'isActive': true,
+      'needsOnboarding': false,
+      'isOnboardingComplete': true,
+      'firstName': 'Dev',
+      'lastName': 'Student',
+      'classStanding': 'Freshman',
+      'selfReportedHousing': null,
       'currentHousingAssignment': {
         'sectionId': '44444444-4444-4444-4444-444444444401',
         'sectionName': 'North A',
@@ -34,5 +40,22 @@ void main() {
     });
 
     expect(user.currentHousingAssignment?.sectionName, 'North A');
+    expect(user.needsOnboarding, isFalse);
+    expect(user.isOnboardingComplete, isTrue);
+    expect(user.isOwner, isFalse);
+  });
+
+  test('CurrentUser parses isOwner flag', () {
+    final json = {
+      'id': '22222222-2222-2222-2222-222222222299',
+      'universityUserId': 'adm001',
+      'email': 'owner@example.edu',
+      'displayName': 'Owner',
+      'role': 'HousingAdmin',
+      'isActive': true,
+    };
+
+    expect(CurrentUser.fromJson(json).isOwner, isFalse);
+    expect(CurrentUser.fromJson({...json, 'isOwner': true}).isOwner, isTrue);
   });
 }

@@ -17,7 +17,8 @@ namespace HousingApp.Api.Controllers;
 public class ConversationsController(
     HousingDbContext dbContext,
     ICurrentUserService currentUserService,
-    IAssignmentAuthorizationService assignmentAuthorizationService) : ControllerBase
+    IAssignmentAuthorizationService assignmentAuthorizationService,
+    INotificationDispatchService notificationDispatchService) : ControllerBase
 {
     [HttpGet("section-group-options")]
     [Authorize(Policy = AuthorizationPolicies.StaffOrAdmin)]
@@ -754,6 +755,11 @@ public class ConversationsController(
             CreatedAt = DateTimeOffset.UtcNow
         };
         dbContext.Messages.Add(message);
+        await notificationDispatchService.DispatchChatMessageAsync(
+            message.Id,
+            conversationId,
+            userId,
+            cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
 
         var senderName = await dbContext.UsersSet.Where(user => user.Id == userId)

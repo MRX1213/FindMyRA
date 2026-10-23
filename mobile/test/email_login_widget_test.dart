@@ -10,35 +10,33 @@ void main() {
     String? verifiedCode;
 
     await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SchoolEmailLoginCard(
-          isLoading: false,
-          onRequestCode: (email) async {
-            requestedEmail = email;
-            return const EmailCodeChallenge(
-              challengeId: 'challenge-1',
-              message: 'If eligible, a code will arrive.',
-            );
-          },
-          onVerifyCode: (challengeId, email, code) async {
-            expect(challengeId, 'challenge-1');
-            expect(email, 'student@example.edu');
-            verifiedCode = code;
-          },
-        ),
+      home: SchoolEmailLoginCard(
+        isLoading: false,
+        onRequestCode: (email) async {
+          requestedEmail = email;
+          return const EmailCodeChallenge(
+            challengeId: 'challenge-1',
+            message: 'If eligible, a code will arrive.',
+          );
+        },
+        onVerifyCode: (challengeId, email, code) async {
+          expect(challengeId, 'challenge-1');
+          expect(email, 'student@example.edu');
+          verifiedCode = code;
+        },
       ),
     ));
 
     await tester.enterText(
         find.byKey(const Key('school-email-field')), 'student@example.edu');
-    await tester.tap(find.text('Email me a code'));
+    await tester.tap(find.text('Send Code'));
     await tester.pumpAndSettle();
 
     expect(requestedEmail, 'student@example.edu');
-    expect(find.text('Enter your 6-digit code'), findsOneWidget);
+    expect(find.text('Enter the 6-digit code we sent you.'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('email-code-field')), '123456');
-    await tester.tap(find.text('Sign in'));
+    await tester.tap(find.text('Verify code'));
     await tester.pumpAndSettle();
 
     expect(verifiedCode, '123456');

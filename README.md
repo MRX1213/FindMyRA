@@ -2,6 +2,8 @@
 
 University housing communication and request-management platform for Resident Directors (RDs), Resident Assistants (RAs), and students.
 
+**Alpha:** FindMyRA is unofficial and not university-approved. See `docs/alpha-readiness.md`. Owner-admin APIs require the singleton `IsOwner` account (local `bootstrap-owner` command); the Development-seeded Housing Admin is not the platform owner.
+
 This monorepo contains:
 
 - `mobile/` — Flutter app (Material 3, Riverpod, GoRouter, Dio, Secure Storage)
@@ -87,7 +89,13 @@ flutter test
 
 ## Development authentication
 
-**Development only.** The mobile app lists seeded users from `GET /api/v1/auth/dev/users`.
+**Development only.** Demo account login is off by default. Enable it explicitly when running against a Development API:
+
+```bash
+flutter run --dart-define=ENABLE_DEV_LOGIN=true
+```
+
+When enabled, the mobile app lists seeded users from `GET /api/v1/auth/dev/users`.
 
 Seeded housing follows the Pitt–Bradford residential layout. Building names are display data only; authorization continues to use hall, section, housing-assignment, and staff-assignment IDs.
 
@@ -105,7 +113,7 @@ University OIDC/OAuth SSO will replace dev login via the `IIdentityProvider` abs
 
 ## Passwordless school-email login
 
-The public-test login flow uses a six-digit, 10-minute, one-time code sent to a pre-provisioned active user's school email. Start the Docker stack and open Mailpit at `http://localhost:8025` to inspect development emails; the application never returns or logs the code.
+The public-test login flow uses a six-digit, 10-minute, one-time code sent to an allowed school-domain email. Existing active accounts keep their roles and trusted assignments. Unknown allowed-domain emails create an active Student only after successful verification and then complete first-time onboarding (name, status, and self-reported housing from the limited catalog: Freshman → exactly Fezermayer and Livingston-Alexander House Floors 1–3 with verified room/space inventories — codes `fesermayer` and `livingston-alexander`; screenshot-only — see `docs/fixtures/fezermayer-catalog-verified.json` and `docs/fixtures/livingston-alexander-catalog-verified.json`; students must explicitly choose a residence; Upperclassman → Dorn Floors 1–3 with the verified room/space inventory). Self-reported housing never grants trusted assignment or chat access. Start the Docker stack and open Mailpit at `http://localhost:8025` to inspect development emails; the application never returns or logs the code.
 
 Before a public deployment, configure:
 

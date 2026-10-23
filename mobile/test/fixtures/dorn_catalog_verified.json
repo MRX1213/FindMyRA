@@ -1,0 +1,174 @@
+{
+  "building": "Dorn",
+  "code": "dorn",
+  "classStanding": "Upperclassman",
+  "floors": {
+    "1": {
+      "108": [
+        "C-A",
+        "D-A",
+        "D-B"
+      ],
+      "109": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "110": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "114": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "115": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ]
+    },
+    "2": {
+      "201": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "203": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "204": [
+        "C-A",
+        "C-B"
+      ],
+      "205": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "206": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "207": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "209": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "210": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "211": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "213": [
+        "C-A",
+        "C-B"
+      ]
+    },
+    "3": {
+      "301": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "303": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "304": [
+        "C-A",
+        "C-B"
+      ],
+      "305": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "306": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "307": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "309": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "310": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "311": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "313": [
+        "C-A",
+        "C-B"
+      ]
+    }
+  },
+  "roomCount": 25,
+  "spaceCount": 93,
+  "provenance": {
+    "screenshotIds": [
+      "image_50f125.png",
+      "230814.png",
+      "230822.png",
+      "230831.png",
+      "230837.png",
+      "230845.png",
+      "230853.png"
+    ],
+    "correctedSpaceCount": 93,
+    "correctionSource": "campus-placements-sanitized.json",
+    "identifierAdditions": [],
+    "identifierRemovals": [],
+    "floorAssumption": "Floor inferred from room number prefix"
+  }
+}

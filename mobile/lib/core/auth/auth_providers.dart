@@ -2,6 +2,7 @@ import 'package:findmyra_mobile/core/auth/auth_repository.dart';
 import 'package:findmyra_mobile/core/config/app_config.dart';
 import 'package:findmyra_mobile/core/theme/app_theme_mode.dart';
 import 'package:findmyra_mobile/shared/models/auth_models.dart';
+import 'package:findmyra_mobile/shared/models/housing_catalog_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final appConfigProvider =
@@ -110,6 +111,24 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
+  Future<void> saveOnboarding(Map<String, dynamic> payload) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final user = await _repository.updateOnboarding(payload);
+      state = state.copyWith(
+        isLoading: false,
+        isAuthenticated: true,
+        currentUser: user,
+      );
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Could not save your profile. Try again.',
+      );
+      rethrow;
+    }
+  }
+
   Future<void> logout() async {
     await _repository.logout();
     state = const AuthState();
@@ -122,7 +141,15 @@ final authControllerProvider =
 });
 
 final devUsersProvider = FutureProvider<List<DevUser>>((ref) async {
+  final config = ref.watch(appConfigProvider);
+  if (!config.enableDevLogin) {
+    return const <DevUser>[];
+  }
   return ref.watch(authRepositoryProvider).fetchDevUsers();
+});
+
+final housingCatalogProvider = FutureProvider<HousingCatalog>((ref) async {
+  return ref.watch(authRepositoryProvider).fetchHousingCatalog();
 });
 
 class ThemeModeController extends StateNotifier<AppThemeMode> {

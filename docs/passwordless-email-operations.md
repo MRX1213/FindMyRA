@@ -4,7 +4,14 @@ This runbook covers the first public test without university SSO.
 
 ## Account policy
 
-Email-code login authenticates **pre-provisioned active accounts only**. Before inviting a tester, a Housing Admin must create the user's Student account and housing placement (or staff must provision an RA/RD/admin account through a trusted administrative process). Email verification never assigns a role or placement.
+Email-code login supports:
+
+1. **Pre-provisioned active accounts** (students with trusted placements, plus RA/RD/admin staff created through a trusted administrative process).
+2. **First-time students** at an allowed school domain, who receive a code and become active `Student` accounts only after successful verification, then complete onboarding in the app.
+
+At code-request time the API normalizes the email and looks up the account **before** queueing mail. An existing active account is classified as **Login**; an unknown allowed-domain address is classified as **Registration**. That purpose is stored on the challenge and drives Login versus Registration email wording. The unauthenticated HTTP response stays generic so callers cannot enumerate accounts. Inactive accounts remain denied (generic accept, no usable code). Verification re-checks live account state so a Login challenge never creates or overwrites an identity, and Registration creates a `Student` only when no account exists yet.
+
+Email verification never assigns an RA/RD/admin role, never reactivates inactive accounts, and never creates a trusted housing or staff assignment from self-reported onboarding data. Housing Admins may still pre-generate students with official placements when trusted coverage is required before first login.
 
 ## Transactional email provider
 
@@ -84,11 +91,11 @@ Mailpit is local testing infrastructure only and must not be deployed as the pro
 1. Replace the development JWT signing key, PostgreSQL password, and email-code HMAC key.
 2. Set the real allowed school domain.
 3. Configure and verify SMTP plus SPF/DKIM/DMARC.
-4. Pre-provision every tester's account, role, and assignment.
-5. Apply EF migrations before traffic is enabled.
-6. Request and verify a code using a disposable real account.
-7. Confirm invalid, expired, and replayed codes fail.
-8. Confirm `/api/v1/auth/dev/users` and `/api/v1/auth/dev/login` return `404`.
+4. Decide which testers are pre-provisioned with trusted placements versus first-time self-serve Students.
+5. Apply EF migrations before traffic is enabled (includes student onboarding profile columns).
+6. Request and verify a code using a disposable real account; confirm a new Student can complete onboarding without gaining a trusted housing assignment.
+7. Confirm invalid, expired, replayed, and inactive-account codes fail.
+8. Confirm `/api/v1/auth/dev/users` and `/api/v1/auth/dev/login` return `404`, and that the mobile demo picker stays off unless `ENABLE_DEV_LOGIN=true`.
 9. Monitor `auth.email_code_requested`, `auth.email_code_verified`, and delivery-failure audit/log events without recording codes.
 10. Periodically delete expired challenge rows according to the project's privacy-retention policy; a seven-day operational retention is sufficient for this test unless legal requirements specify otherwise.
 

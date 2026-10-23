@@ -2,6 +2,8 @@ import 'package:findmyra_mobile/core/auth/auth_providers.dart';
 import 'package:findmyra_mobile/core/theme/pitt_colors.dart';
 import 'package:findmyra_mobile/features/auth/presentation/email_login_card.dart';
 import 'package:findmyra_mobile/shared/models/auth_models.dart';
+import 'package:findmyra_mobile/shared/widgets/alpha_notice.dart';
+import 'package:findmyra_mobile/shared/widgets/auth_shell.dart';
 import 'package:findmyra_mobile/shared/widgets/pitt_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,100 +14,107 @@ class DevLoginScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final authState = ref.watch(authControllerProvider);
-    final devUsers = ref.watch(devUsersProvider);
+    final config = ref.watch(appConfigProvider);
+    final showDevLogin = config.enableDevLogin;
+    final devUsers = showDevLogin ? ref.watch(devUsersProvider) : null;
 
-    return Scaffold(
-      body: SafeArea(
-        top: false,
-        child: Column(
+    return AuthShell(
+      footer: authState.errorMessage == null
+          ? null
+          : Container(
+              width: double.infinity,
+              color: const Color(0xFFFDE7E5),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              child: Text(
+                authState.errorMessage!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: PittColors.danger,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SchoolEmailLoginCard(
+            embedInShell: false,
+            isLoading: authState.isLoading,
+            onRequestCode: (email) => ref
+                .read(authControllerProvider.notifier)
+                .requestEmailCode(email),
+            onVerifyCode: (challengeId, email, code) => ref
+                .read(authControllerProvider.notifier)
+                .loginWithEmailCode(challengeId, email, code),
+          ),
+          const SizedBox(height: 24),
+          const AlphaTestingNotice(),
+          if (showDevLogin) ...[
+            const SizedBox(height: 28),
+            ..._buildDevSection(
+              context,
+              ref,
+              authState.isLoading,
+              devUsers!,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildDevSection(
+    BuildContext context,
+    WidgetRef ref,
+    bool isLoading,
+    AsyncValue<List<DevUser>> devUsers,
+  ) {
+    return [
+      const PittInfoBanner(
+        icon: Icons.science_outlined,
+        title: 'Demonstration access',
+        body:
+            'Choose a seeded role below. This shortcut is available only when ENABLE_DEV_LOGIN is on.',
+        gold: true,
+      ),
+      const SizedBox(height: 16),
+      const PittSectionHeader(
+        title: 'Choose your demo role',
+        subtitle: 'Preview the experience for each housing role.',
+      ),
+      const SizedBox(height: 12),
+      devUsers.when(
+        loading: () => const Padding(
+          padding: EdgeInsets.all(24),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (_, __) => _LoginLoadError(
+          onRetry: () => ref.invalidate(devUsersProvider),
+        ),
+        data: (users) => Column(
           children: [
-            const PittHeroHeader(
-              eyebrow: 'Pitt Residence Life',
-              title: 'Welcome to FindMyRA',
-              subtitle:
-                  'Housing support, requests, and community—all in one place.',
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-              child: SchoolEmailLoginCard(
-                isLoading: authState.isLoading,
-                onRequestCode: (email) => ref
-                    .read(authControllerProvider.notifier)
-                    .requestEmailCode(email),
-                onVerifyCode: (challengeId, email, code) => ref
-                    .read(authControllerProvider.notifier)
-                    .loginWithEmailCode(challengeId, email, code),
+            for (var index = 0; index < users.length; index++) ...[
+              if (index > 0) const SizedBox(height: 12),
+              _DevAccountCard(
+                displayName: users[index].displayName,
+                role: users[index].role,
+                email: users[index].email,
+                isLoading: isLoading,
+                onEdit: isLoading
+                    ? null
+                    : () => _editDevUser(context, ref, users[index]),
+                onTap: isLoading
+                    ? null
+                    : () => ref
+                        .read(authControllerProvider.notifier)
+                        .loginWithDevUser(users[index].id),
               ),
-            ),
-            Expanded(
-              child: devUsers.when(
-                loading: () => const Center(child: CircularProgressIndicator()),
-                error: (_, __) => _LoginLoadError(
-                  onRetry: () => ref.invalidate(devUsersProvider),
-                ),
-                data: (users) => ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
-                  itemCount: users.length + 2,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return const PittInfoBanner(
-                        icon: Icons.science_outlined,
-                        title: 'Demonstration access',
-                        body:
-                            'Choose a seeded role below. This shortcut is available '
-                            'only in Development.',
-                        gold: true,
-                      );
-                    }
-                    if (index == 1) {
-                      return const Padding(
-                        padding: EdgeInsets.only(top: 8, bottom: 2),
-                        child: PittSectionHeader(
-                          title: 'Choose your demo role',
-                          subtitle:
-                              'Preview the experience for each housing role.',
-                        ),
-                      );
-                    }
-                    final user = users[index - 2];
-                    return _DevAccountCard(
-                      displayName: user.displayName,
-                      role: user.role,
-                      email: user.email,
-                      isLoading: authState.isLoading,
-                      onEdit: authState.isLoading
-                          ? null
-                          : () => _editDevUser(context, ref, user),
-                      onTap: authState.isLoading
-                          ? null
-                          : () => ref
-                              .read(authControllerProvider.notifier)
-                              .loginWithDevUser(user.id),
-                    );
-                  },
-                ),
-              ),
-            ),
-            if (authState.errorMessage != null)
-              Container(
-                width: double.infinity,
-                color: const Color(0xFFFDE7E5),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                child: Text(
-                  authState.errorMessage!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: PittColors.danger,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+            ],
           ],
         ),
       ),
-    );
+    ];
   }
 
   Future<void> _editDevUser(

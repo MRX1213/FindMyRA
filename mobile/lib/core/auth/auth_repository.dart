@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:findmyra_mobile/core/config/app_config.dart';
+import 'package:findmyra_mobile/core/push/push_token_api.dart';
 import 'package:findmyra_mobile/shared/models/auth_models.dart';
+import 'package:findmyra_mobile/shared/models/housing_catalog_models.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class AuthRepository {
@@ -8,7 +10,9 @@ class AuthRepository {
     required AppConfig config,
     FlutterSecureStorage? secureStorage,
     Dio? dio,
+    PushTokenApi? pushTokenApi,
   })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
+        _pushTokenApi = pushTokenApi,
         _dio = dio ??
             Dio(
               BaseOptions(
@@ -24,6 +28,7 @@ class AuthRepository {
 
   final FlutterSecureStorage _secureStorage;
   final Dio _dio;
+  final PushTokenApi? _pushTokenApi;
 
   Future<List<DevUser>> fetchDevUsers() async {
     final response = await _dio.get<List<dynamic>>('/api/v1/auth/dev/users');
@@ -89,7 +94,36 @@ class AuthRepository {
     return CurrentUser.fromJson(response.data!);
   }
 
+  Future<HousingCatalog> fetchHousingCatalog() async {
+    final accessToken = await _secureStorage.read(key: _accessTokenKey);
+    if (accessToken == null) {
+      throw StateError('No access token stored.');
+    }
+
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/api/v1/housing-catalog',
+      options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+    );
+    return HousingCatalog.fromJson(response.data!);
+  }
+
+  Future<CurrentUser> updateOnboarding(Map<String, dynamic> payload) async {
+    final accessToken = await _secureStorage.read(key: _accessTokenKey);
+    if (accessToken == null) {
+      throw StateError('No access token stored.');
+    }
+
+    final response = await _dio.put<Map<String, dynamic>>(
+      '/api/v1/users/me/onboarding',
+      data: payload,
+      options: Options(headers: {'Authorization': 'Bearer $accessToken'}),
+    );
+    return CurrentUser.fromJson(response.data!);
+  }
+
   Future<void> logout() async {
+    // Unlink push token while the access token is still available.
+    await _pushTokenApi?.unlinkCurrentDevice();
     await _secureStorage.delete(key: _accessTokenKey);
     await _secureStorage.delete(key: _refreshTokenKey);
   }

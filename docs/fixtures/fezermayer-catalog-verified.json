@@ -1,0 +1,273 @@
+{
+  "building": "Fesermayer",
+  "code": "fesermayer",
+  "classStanding": "Freshman",
+  "floors": {
+    "1": {
+      "101": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "102": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "104": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "105": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "106": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "107": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "108": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "109": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "110": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "111": [
+        "C-A",
+        "C-B"
+      ]
+    },
+    "2": {
+      "201": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "202": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "203": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "204": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "205": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "206": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "207": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "208": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "209": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "210": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "211": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "212": [
+        "C-A",
+        "C-B"
+      ],
+      "213": [
+        "C-A",
+        "C-B"
+      ]
+    },
+    "3": {
+      "301": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "302": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "303": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "304": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "305": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "306": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "307": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "308": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "309": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "310": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "H-A",
+        "H-B"
+      ],
+      "311": [
+        "C-A",
+        "C-B",
+        "D-A",
+        "D-B"
+      ],
+      "312": [
+        "C-A",
+        "C-B"
+      ],
+      "313": [
+        "C-A",
+        "C-B"
+      ]
+    }
+  },
+  "roomCount": 36,
+  "spaceCount": 144,
+  "provenance": {
+    "screenshotIds": [
+      "231112.png",
+      "231119.png",
+      "231129.png",
+      "231138.png",
+      "231146.png",
+      "231152.png",
+      "231159.png",
+      "231207.png",
+      "231215.png",
+      "image_24e33b.png"
+    ],
+    "priorScreenshotSpaceCount": 124,
+    "correctedSpaceCount": 144,
+    "correctionSource": "campus-placements-sanitized.json",
+    "identifierAdditions": [
+      "FE-101D-A",
+      "FE-109D-A",
+      "FE-111C-A",
+      "FE-111C-B",
+      "FE-201D-A",
+      "FE-203D-A",
+      "FE-206D-A",
+      "FE-210D-A",
+      "FE-212C-A",
+      "FE-212C-B",
+      "FE-213C-A",
+      "FE-213C-B",
+      "FE-301D-A",
+      "FE-303D-A",
+      "FE-306D-A",
+      "FE-310D-A",
+      "FE-312C-A",
+      "FE-312C-B",
+      "FE-313C-A",
+      "FE-313C-B"
+    ],
+    "spelling": "Fesermayer (corrected from Fezermayer display label)",
+    "floorAssumption": "Floor inferred from room number prefix",
+    "reconciliationNote": "Prior verified inventory was 124 spaces (31 rooms). Sanitized occupancy graph adds exactly 20 identifiers: 10 single D-A slots on former H-only rooms plus 111/212/213/312/313 C-A/C-B. FE-310H-B was already present in the prior 124."
+  }
+}

@@ -1,6 +1,7 @@
 import 'package:findmyra_mobile/core/auth/auth_providers.dart';
 import 'package:findmyra_mobile/features/auth/presentation/dev_login_screen.dart';
 import 'package:findmyra_mobile/features/communication/presentation/communication_screen.dart';
+import 'package:findmyra_mobile/features/onboarding/presentation/onboarding_gate_screen.dart';
 import 'package:findmyra_mobile/features/profile/presentation/profile_screen.dart';
 import 'package:findmyra_mobile/features/requests/presentation/requests_screen.dart';
 import 'package:findmyra_mobile/shared/widgets/main_shell.dart';
@@ -16,13 +17,24 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: _RouterRefreshListenable(ref),
     redirect: (context, state) {
       final isAuthenticated = authState.isAuthenticated;
+      final needsOnboarding =
+          authState.currentUser?.needsOnboarding ?? false;
       final isLoggingIn = state.matchedLocation == '/login';
+      final isOnboarding = state.matchedLocation == '/onboarding';
 
       if (!isAuthenticated && !isLoggingIn) {
         return '/login';
       }
 
-      if (isAuthenticated && isLoggingIn) {
+      if (!isAuthenticated) {
+        return null;
+      }
+
+      if (needsOnboarding && !isOnboarding) {
+        return '/onboarding';
+      }
+
+      if (!needsOnboarding && (isLoggingIn || isOnboarding)) {
         return '/requests';
       }
 
@@ -32,6 +44,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         builder: (context, state) => const DevLoginScreen(),
+      ),
+      GoRoute(
+        path: '/onboarding',
+        builder: (context, state) => const OnboardingGateScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

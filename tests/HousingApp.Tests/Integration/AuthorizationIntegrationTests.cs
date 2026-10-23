@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using HousingApp.Application.Common.Interfaces;
 using HousingApp.Application.DTOs.Auth;
+using HousingApp.Domain.Enums;
 using HousingApp.Infrastructure.Data;
 using HousingApp.Infrastructure.Data.Seed;
 using Microsoft.AspNetCore.Hosting;
@@ -59,6 +60,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 public sealed class TestLoginCodeEmailSender : ILoginCodeEmailQueue
 {
     private readonly Dictionary<string, string> _codes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, EmailAuthPurpose> _purposes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _sendCounts = new(StringComparer.OrdinalIgnoreCase);
     public bool FailDelivery { get; set; }
 
@@ -72,6 +74,7 @@ public sealed class TestLoginCodeEmailSender : ILoginCodeEmailQueue
         if (message.Recipient is not null)
         {
             _codes[message.Recipient] = message.Code;
+            _purposes[message.Recipient] = message.Purpose;
             _sendCounts[message.Recipient] = _sendCounts.GetValueOrDefault(message.Recipient) + 1;
         }
 
@@ -80,6 +83,7 @@ public sealed class TestLoginCodeEmailSender : ILoginCodeEmailQueue
 
     public string CodeFor(string email) => _codes[email];
     public bool HasCodeFor(string email) => _codes.ContainsKey(email);
+    public EmailAuthPurpose PurposeFor(string email) => _purposes[email];
     public int SendCountFor(string email) => _sendCounts.GetValueOrDefault(email);
 }
 
@@ -142,9 +146,9 @@ public class AuthorizationIntegrationTests : IClassFixture<CustomWebApplicationF
     }
 
     [Fact]
-    public async Task Email_code_request_does_not_reveal_unknown_accounts_or_send_to_them()
+    public async Task Email_code_request_does_not_reveal_unknown_accounts_and_uses_generic_response()
     {
-        const string email = "unknown@example.edu";
+        const string email = "unknown.enumeration@example.edu";
         var response = await _client.PostAsJsonAsync(
             "/api/v1/auth/email-code/request",
             new { email });
@@ -153,7 +157,7 @@ public class AuthorizationIntegrationTests : IClassFixture<CustomWebApplicationF
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         Assert.NotEqual(Guid.Empty, document.RootElement.GetProperty("challengeId").GetGuid());
         Assert.Contains("eligible", document.RootElement.GetProperty("message").GetString());
-        Assert.False(_factory.LoginCodeEmailSender.HasCodeFor(email));
+        Assert.True(_factory.LoginCodeEmailSender.HasCodeFor(email));
     }
 
     [Fact]

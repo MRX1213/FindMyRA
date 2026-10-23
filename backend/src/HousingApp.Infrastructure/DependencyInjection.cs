@@ -7,6 +7,7 @@ using HousingApp.Infrastructure.Authorization;
 using HousingApp.Infrastructure.Data;
 using HousingApp.Infrastructure.Data.Seed;
 using HousingApp.Infrastructure.Identity;
+using HousingApp.Infrastructure.Notifications;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -29,11 +30,28 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<HousingDbContext>());
         services.AddScoped<IIdentityProvider, DevIdentityProvider>();
         services.AddScoped<ITokenService, JwtTokenService>();
+        services.AddScoped<CurrentUserTokenValidationEvents>();
         services.AddSingleton<ILoginCodeProtector, LoginCodeProtector>();
         services.AddSingleton<ILoginCodeEmailSender, SmtpLoginCodeEmailSender>();
         services.AddSingleton<LoginCodeEmailQueue>();
         services.AddSingleton<ILoginCodeEmailQueue>(provider => provider.GetRequiredService<LoginCodeEmailQueue>());
         services.AddHostedService<LoginCodeEmailWorker>();
+        services.AddOptions<PushNotificationOptions>()
+            .Bind(configuration.GetSection(PushNotificationOptions.SectionName));
+        services.AddSingleton<FirebaseAdminFcmClient>();
+        services.AddSingleton<IFcmClient>(sp => sp.GetRequiredService<FirebaseAdminFcmClient>());
+        services.AddSingleton<IPushNotificationProvider>(sp =>
+        {
+            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PushNotificationOptions>>().Value;
+            if (options.Enabled &&
+                string.Equals(options.Provider, "Fcm", StringComparison.OrdinalIgnoreCase))
+            {
+                return ActivatorUtilities.CreateInstance<FcmPushNotificationProvider>(sp);
+            }
+
+            return ActivatorUtilities.CreateInstance<DisabledPushNotificationProvider>(sp);
+        });
+        services.AddHostedService<NotificationOutboxWorker>();
         services.AddOptions<EmailLoginOptions>()
             .Bind(configuration.GetSection(EmailLoginOptions.SectionName))
             .Validate(options => options.AllowedDomains.Length > 0, "At least one school email domain is required.")
@@ -47,6 +65,7 @@ public static class DependencyInjection
             .AddJwtBearer(options =>
             {
                 var key = configuration["JWT:SigningKey"] ?? throw new InvalidOperationException("JWT signing key is required.");
+                options.EventsType = typeof(CurrentUserTokenValidationEvents);
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
@@ -60,12 +79,16 @@ public static class DependencyInjection
                 };
             });
 
+        services.AddOptions<HousingApp.Application.Options.HousingConfirmationOptions>()
+            .Bind(configuration.GetSection(HousingApp.Application.Options.HousingConfirmationOptions.SectionName));
+
         services.AddAuthorization(options =>
         {
             options.AddPolicy(AuthorizationPolicies.Student, policy => policy.RequireRole(UserRole.Student.ToString()));
             options.AddPolicy(AuthorizationPolicies.RA, policy => policy.RequireRole(UserRole.RA.ToString()));
             options.AddPolicy(AuthorizationPolicies.RD, policy => policy.RequireRole(UserRole.RD.ToString()));
             options.AddPolicy(AuthorizationPolicies.HousingAdmin, policy => policy.RequireRole(UserRole.HousingAdmin.ToString()));
+            options.AddOwnerAuthorization();
             options.AddPolicy(AuthorizationPolicies.StaffOrAdmin, policy =>
                 policy.RequireRole(UserRole.RA.ToString(), UserRole.RD.ToString(), UserRole.HousingAdmin.ToString()));
             options.AddPolicy(AuthorizationPolicies.AuthenticatedUser, policy => policy.RequireAuthenticatedUser());

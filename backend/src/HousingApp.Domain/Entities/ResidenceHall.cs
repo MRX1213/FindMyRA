@@ -6,6 +6,10 @@ public class ResidenceHall
     public string Name { get; set; } = string.Empty;
     public string Campus { get; set; } = string.Empty;
     public string? ResidentialCommunity { get; set; }
+    /// <summary>
+    /// Authoritative catalog house code (e.g. fesermayer). Required to confirm self-reported placements.
+    /// </summary>
+    public string? CatalogHouseCode { get; set; }
     public bool IsActive { get; set; } = true;
 
     public ICollection<Section> Sections { get; set; } = [];

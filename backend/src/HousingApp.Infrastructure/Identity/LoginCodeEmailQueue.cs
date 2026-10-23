@@ -51,7 +51,8 @@ public sealed class LoginCodeEmailWorker : BackgroundService
                 await _sender.SendAsync(
                     message.Recipient,
                     message.Code,
-                    message.ExpiresAt,
+                    message.CodeLifetimeMinutes,
+                    message.Purpose,
                     stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

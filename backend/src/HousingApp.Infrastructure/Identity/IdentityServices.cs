@@ -23,10 +23,10 @@ public class DevIdentityProvider : IIdentityProvider
 
     public async Task<User?> AuthenticateDevUserAsync(Guid userId, CancellationToken cancellationToken = default)
     {
-        // Development-only: selecting a seeded user ID is treated as authentication.
+        // Owner identity always requires email OTP, including in Development.
         return await _dbContext.UsersSet
             .AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Id == userId && u.IsActive && !u.IsOwner, cancellationToken);
     }
 
     public async Task<User?> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default)
@@ -46,7 +46,7 @@ public class JwtTokenService : ITokenService
         _configuration = configuration;
     }
 
-    public (string AccessToken, DateTimeOffset ExpiresAt) CreateAccessToken(User user)
+    public (string AccessToken, DateTimeOffset ExpiresAt) CreateAccessToken(User user, Guid sessionId, bool emailVerified = false)
     {
         var minutes = _configuration.GetValue("JWT:AccessTokenMinutes", 15);
         var expiresAt = DateTimeOffset.UtcNow.AddMinutes(minutes);
@@ -55,7 +55,9 @@ public class JwtTokenService : ITokenService
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
             new(JwtRegisteredClaimNames.Email, user.Email),
             new(ClaimTypes.Role, user.Role.ToString()),
-            new("display_name", user.DisplayName)
+            new("display_name", user.DisplayName),
+            new("sid", sessionId.ToString()),
+            new("auth_method", emailVerified ? "otp" : "dev")
         };
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(GetSigningKey()));

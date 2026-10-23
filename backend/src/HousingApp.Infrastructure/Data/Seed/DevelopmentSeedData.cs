@@ -119,6 +119,7 @@ public static class DevelopmentSeedData
             hall.Name = fixture.Name;
             hall.Campus = CampusName;
             hall.ResidentialCommunity = fixture.Community;
+            hall.CatalogHouseCode = fixture.CatalogHouseCode;
             hall.IsActive = true;
         }
 
@@ -482,6 +483,7 @@ public static class DevelopmentSeedData
         user.DisplayName = displayName;
         user.Role = role;
         user.IsActive = true;
+        user.OnboardingCompletedAt ??= now;
         user.UpdatedAt = now;
     }
 
@@ -609,6 +611,7 @@ public static class DevelopmentSeedData
             DisplayName = displayName,
             Role = role,
             IsActive = true,
+            OnboardingCompletedAt = now,
             CreatedAt = now,
             UpdatedAt = now
         };
@@ -647,19 +650,19 @@ public static class DevelopmentSeedData
 
     private static IReadOnlyList<HallFixture> HallFixtures() =>
     [
-        new(DevelopmentSeedIds.HallId(1), "Howard L. Fesenmyer House", "First Year Quad"),
-        new(DevelopmentSeedIds.HallId(2), "Livingston Alexander House", "First Year Quad"),
-        new(DevelopmentSeedIds.HallId(3), "Ernest Hemingway House", "Central Park"),
-        new(DevelopmentSeedIds.HallId(4), "Herman Melville House", "Central Park"),
-        new(DevelopmentSeedIds.HallId(5), "T.S. Eliot House", "Central Park"),
-        new(DevelopmentSeedIds.HallId(6), "Gertrude Stein House", "Central Park"),
-        new(DevelopmentSeedIds.HallId(7), "Lester and Barbara Rice House", "Central Park"),
-        new(DevelopmentSeedIds.HallId(8), "Sarah B. Dorn House", "Central Park"),
-        new(DevelopmentSeedIds.HallId(9), "Reed-Coit House", "The North Side"),
-        new(DevelopmentSeedIds.HallId(10), "F. Scott Fitzgerald House", "The North Side"),
-        new(DevelopmentSeedIds.HallId(11), "Willa Cather House", "The North Side"),
-        new(DevelopmentSeedIds.HallId(12), "James Baldwin House", "The North Side"),
-        new(DevelopmentSeedIds.HallId(13), "William Faulkner House", "The North Side")
+        new(DevelopmentSeedIds.HallId(1), "Howard L. Fesenmyer House", "First Year Quad", "fesermayer"),
+        new(DevelopmentSeedIds.HallId(2), "Livingston Alexander House", "First Year Quad", "livingston-alexander"),
+        new(DevelopmentSeedIds.HallId(3), "Ernest Hemingway House", "Central Park", "hemingway"),
+        new(DevelopmentSeedIds.HallId(4), "Herman Melville House", "Central Park", "melville"),
+        new(DevelopmentSeedIds.HallId(5), "T.S. Eliot House", "Central Park", "elliot"),
+        new(DevelopmentSeedIds.HallId(6), "Gertrude Stein House", "Central Park", "stein"),
+        new(DevelopmentSeedIds.HallId(7), "Lester and Barbara Rice House", "Central Park", "rice"),
+        new(DevelopmentSeedIds.HallId(8), "Sarah B. Dorn House", "Central Park", "dorn"),
+        new(DevelopmentSeedIds.HallId(9), "Reed-Coit House", "The North Side", "reed-coit"),
+        new(DevelopmentSeedIds.HallId(10), "F. Scott Fitzgerald House", "The North Side", "fitz"),
+        new(DevelopmentSeedIds.HallId(11), "Willa Cather House", "The North Side", "cather"),
+        new(DevelopmentSeedIds.HallId(12), "James Baldwin House", "The North Side", "baldwin"),
+        new(DevelopmentSeedIds.HallId(13), "William Faulkner House", "The North Side", "faulkner")
     ];
 
     private static IReadOnlyList<SectionFixture> SectionFixtures() =>
@@ -701,7 +704,7 @@ public static class DevelopmentSeedData
         new(DevelopmentSeedIds.SectionId(35), DevelopmentSeedIds.HallId(13), "Floor 2", 2, "Faulkner Floor 2")
     ];
 
-    private sealed record HallFixture(Guid Id, string Name, string Community);
+    private sealed record HallFixture(Guid Id, string Name, string Community, string CatalogHouseCode);
     private sealed record SectionFixture(Guid Id, Guid HallId, string Name, int? Floor, string RaLabel);
     private sealed record AssignmentFixture(Guid HallId, Guid? SectionId);
     private sealed record StaffFixture(

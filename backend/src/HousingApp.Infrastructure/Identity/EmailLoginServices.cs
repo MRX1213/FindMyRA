@@ -3,9 +3,10 @@ using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using HousingApp.Application.Common.Interfaces;
+using HousingApp.Application.Services;
+using HousingApp.Domain.Enums;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
-using HousingApp.Application.Services;
 
 namespace HousingApp.Infrastructure.Identity;
 
@@ -48,7 +49,8 @@ public sealed class SmtpLoginCodeEmailSender : ILoginCodeEmailSender
     public async Task SendAsync(
         string email,
         string code,
-        DateTimeOffset expiresAt,
+        int codeLifetimeMinutes,
+        EmailAuthPurpose purpose,
         CancellationToken cancellationToken = default)
     {
         var host = _configuration["Email:Smtp:Host"];
@@ -58,11 +60,12 @@ public sealed class SmtpLoginCodeEmailSender : ILoginCodeEmailSender
             throw new InvalidOperationException("SMTP host and Email:FromAddress are required for email-code login.");
         }
 
+        var (subject, body) = LoginCodeEmailCopy.For(purpose, code, codeLifetimeMinutes);
         using var message = new MailMessage
         {
             From = new MailAddress(senderAddress, _configuration["Email:FromName"] ?? "FindMyRA"),
-            Subject = "Your FindMyRA sign-in code",
-            Body = $"Your FindMyRA sign-in code is {code}. It expires at {expiresAt:O}. If you did not request this code, you can ignore this email.",
+            Subject = subject,
+            Body = body,
             IsBodyHtml = false
         };
         message.To.Add(new MailAddress(email));

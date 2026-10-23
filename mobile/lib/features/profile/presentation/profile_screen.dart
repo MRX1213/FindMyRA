@@ -1,7 +1,11 @@
 import 'package:findmyra_mobile/core/auth/auth_providers.dart';
+import 'package:findmyra_mobile/core/auth/staff_access.dart';
 import 'package:findmyra_mobile/core/theme/app_theme.dart';
 import 'package:findmyra_mobile/core/theme/app_theme_mode.dart';
 import 'package:findmyra_mobile/core/theme/pitt_colors.dart';
+import 'package:findmyra_mobile/features/admin/presentation/owner_users_screen.dart';
+import 'package:findmyra_mobile/features/housing_confirmation/presentation/housing_confirmation_screen.dart';
+import 'package:findmyra_mobile/shared/widgets/alpha_notice.dart';
 import 'package:findmyra_mobile/shared/widgets/pitt_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,6 +96,48 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  if (canConfirmHousing(user) || canManageUsers(user)) ...[
+                    const SizedBox(height: 22),
+                    const PittSectionHeader(title: 'Staff tools'),
+                    const SizedBox(height: 12),
+                    Card(
+                      child: Column(
+                        children: [
+                          if (canConfirmHousing(user))
+                            ListTile(
+                              leading:
+                                  const Icon(Icons.fact_check_outlined),
+                              title: const Text('Housing confirmations'),
+                              subtitle: const Text(
+                                  'Review self-reported resident housing.'),
+                              trailing:
+                                  const Icon(Icons.chevron_right_rounded),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) =>
+                                      const HousingConfirmationScreen(),
+                                ),
+                              ),
+                            ),
+                          if (canManageUsers(user))
+                            ListTile(
+                              leading: const Icon(
+                                  Icons.manage_accounts_outlined),
+                              title: const Text('User administration'),
+                              subtitle: const Text(
+                                  'Search, create, and edit accounts.'),
+                              trailing:
+                                  const Icon(Icons.chevron_right_rounded),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const OwnerUsersScreen(),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 22),
                   const PittSectionHeader(title: 'App preferences'),
                   const SizedBox(height: 12),
@@ -170,6 +216,8 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(height: 18),
+                  const AlphaTestingNotice(),
                   const SizedBox(height: 18),
                   const PittInfoBanner(
                     icon: Icons.security_outlined,

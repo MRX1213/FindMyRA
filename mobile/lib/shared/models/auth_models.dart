@@ -83,6 +83,13 @@ class CurrentUser {
     required this.displayName,
     required this.role,
     required this.isActive,
+    required this.needsOnboarding,
+    required this.isOnboardingComplete,
+    this.isOwner = false,
+    this.firstName,
+    this.lastName,
+    this.classStanding,
+    this.selfReportedHousing,
     this.currentHousingAssignment,
     this.currentStaffAssignment,
   });
@@ -93,6 +100,13 @@ class CurrentUser {
   final String displayName;
   final String role;
   final bool isActive;
+  final bool needsOnboarding;
+  final bool isOnboardingComplete;
+  final bool isOwner;
+  final String? firstName;
+  final String? lastName;
+  final String? classStanding;
+  final SelfReportedHousing? selfReportedHousing;
   final HousingAssignmentSummary? currentHousingAssignment;
   final StaffAssignmentSummary? currentStaffAssignment;
 
@@ -104,6 +118,18 @@ class CurrentUser {
       displayName: json['displayName'] as String,
       role: json['role'] as String,
       isActive: json['isActive'] as bool,
+      needsOnboarding: json['needsOnboarding'] as bool? ?? false,
+      isOnboardingComplete: json['isOnboardingComplete'] as bool? ??
+          !(json['needsOnboarding'] as bool? ?? false),
+      isOwner: json['isOwner'] as bool? ?? false,
+      firstName: json['firstName'] as String?,
+      lastName: json['lastName'] as String?,
+      classStanding: json['classStanding'] as String?,
+      selfReportedHousing: json['selfReportedHousing'] == null
+          ? null
+          : SelfReportedHousing.fromJson(
+              json['selfReportedHousing'] as Map<String, dynamic>,
+            ),
       currentHousingAssignment: json['currentHousingAssignment'] == null
           ? null
           : HousingAssignmentSummary.fromJson(
@@ -116,6 +142,28 @@ class CurrentUser {
             ),
     );
   }
+}
+
+class SelfReportedHousing {
+  const SelfReportedHousing({
+    this.houseCode,
+    this.floorCode,
+    this.roomCode,
+    this.bedLocationCode,
+  });
+
+  final String? houseCode;
+  final String? floorCode;
+  final String? roomCode;
+  final String? bedLocationCode;
+
+  factory SelfReportedHousing.fromJson(Map<String, dynamic> json) =>
+      SelfReportedHousing(
+        houseCode: json['houseCode'] as String?,
+        floorCode: json['floorCode'] as String?,
+        roomCode: json['roomCode'] as String?,
+        bedLocationCode: json['bedLocationCode'] as String?,
+      );
 }
 
 class HousingAssignmentSummary {

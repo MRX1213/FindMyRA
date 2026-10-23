@@ -1,4 +1,7 @@
 import 'package:findmyra_mobile/core/auth/auth_providers.dart';
+import 'package:findmyra_mobile/core/auth/staff_access.dart';
+import 'package:findmyra_mobile/features/admin/presentation/owner_users_screen.dart';
+import 'package:findmyra_mobile/features/housing_confirmation/presentation/housing_confirmation_screen.dart';
 import 'package:findmyra_mobile/features/admin/presentation/student_account_provisioning_screen.dart';
 import 'package:findmyra_mobile/features/admin/presentation/housing_admin_widgets.dart';
 import 'package:findmyra_mobile/features/requests/data/request_models.dart';
@@ -28,6 +31,8 @@ class RequestsScreen extends ConsumerWidget {
               : _StaffRequestDashboard(
                   role: role,
                   displayName: user?.displayName ?? 'Staff',
+                  isOwner: canManageUsers(user),
+                  canConfirmHousing: canConfirmHousing(user),
                   ref: ref),
     );
   }
@@ -260,11 +265,18 @@ class _RequestCard extends StatelessWidget {
 }
 
 class _StaffRequestDashboard extends StatelessWidget {
-  const _StaffRequestDashboard(
-      {required this.role, required this.displayName, required this.ref});
+  const _StaffRequestDashboard({
+    required this.role,
+    required this.displayName,
+    required this.isOwner,
+    required this.canConfirmHousing,
+    required this.ref,
+  });
 
   final String role;
   final String displayName;
+  final bool isOwner;
+  final bool canConfirmHousing;
   final WidgetRef ref;
 
   @override
@@ -289,15 +301,43 @@ class _StaffRequestDashboard extends StatelessWidget {
             gold: true,
           ),
         ),
-        if (role == 'HousingAdmin')
+        if (isOwner)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: HousingAdminAccountAction(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const OwnerUsersScreen(),
+                    ),
+                  ),
+                  icon: const Icon(Icons.manage_accounts_outlined),
+                  label: const Text('Manage users'),
+                ),
+                HousingAdminAccountAction(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const StudentAccountProvisioningScreen(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (canConfirmHousing)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => const StudentAccountProvisioningScreen(),
+                  builder: (_) => const HousingConfirmationScreen(),
                 ),
               ),
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('Housing confirmations'),
             ),
           ),
         Expanded(

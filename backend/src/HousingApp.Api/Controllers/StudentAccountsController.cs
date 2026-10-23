@@ -14,7 +14,7 @@ namespace HousingApp.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/admin/student-accounts")]
-[Authorize(Policy = AuthorizationPolicies.HousingAdmin)]
+[Authorize(Policy = AuthorizationPolicies.Owner)]
 public sealed class StudentAccountsController(
     HousingDbContext dbContext,
     ICurrentUserService currentUserService,
@@ -102,6 +102,7 @@ public sealed class StudentAccountsController(
             DisplayName = displayName,
             Role = UserRole.Student,
             IsActive = true,
+            OnboardingCompletedAt = now,
             CreatedAt = now,
             UpdatedAt = now
         };

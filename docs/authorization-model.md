@@ -11,9 +11,27 @@ Authorization combines **role checks** with **relationship-based access** derive
 
 Roles alone are insufficient. Every protected resource also checks assignment scope.
 
+## Platform owner
+
+A single `User.IsOwner` flag marks the platform owner. Owner-admin APIs (`/api/v1/admin/*` user and student provisioning) require an **active** owner revalidated from the database on each request. JWT role or display name is never sufficient.
+
+- At most one owner (enforced in application logic and with a filtered unique index).
+- Development-seeded `HousingAdmin` accounts are **not** owners.
+- The owner cannot grant `HousingAdmin` / owner privileges to others and cannot self-demote or deactivate through admin mutations.
+- Owner login uses the same verified email OTP flow. The active owner's exact normalized email may authenticate even when outside the school-domain allowlist; arbitrary `gmail.com` addresses cannot self-register.
+
+## Housing confirmation
+
+Corresponding actively assigned RAs (target section), RDs (target hall), and the singleton owner may review pending self-reported placements and confirm them into trusted `HousingAssignment` rows. Permissions are centrally configurable (`HousingConfirmation:AllowRa|AllowRd|AllowOwner`). Disabling owner confirmation does not disable owner account management. RA/RD never receive general role-editing powers.
+
 ## Passwordless identity proof
 
-For the first public test, an active account must be pre-provisioned with its school email, role, and assignment. Possession of a valid one-time code proves control of that configured email and permits normal token issuance. It never creates an account, selects a role, grants an RA/RD/admin role, or invents a housing/staff assignment. Unknown and inactive accounts receive the same generic code-request response as known accounts and cannot verify a challenge.
+Possession of a valid one-time code proves control of an allowed school-domain email and permits normal token issuance.
+
+- **Known active accounts** (students and staff) authenticate without changing role or assignments.
+- **Unknown allowed-domain emails** may receive a code. Successful verification creates an active `Student` with a normalized unique email and no trusted housing or staff assignment. First-time students complete server-gated onboarding (name, Freshman/Upperclassman status, optional catalog-validated self-reported housing). Self-reported housing never creates a trusted `HousingAssignment` or private-chat membership.
+- **Inactive accounts** receive the same generic code-request response and cannot verify a challenge or be reactivated through self-serve login.
+- Email verification never grants an RA/RD/HousingAdmin role, never invents a trusted `HousingAssignment` or staff assignment, and never creates private-chat membership from self-reported housing.
 
 ## Assignment rules
 
@@ -62,6 +80,8 @@ Have global administrative scope. Administrative mutations are audited.
 An RA may read a supply request when the request's `SectionId` matches an active RA staff assignment.
 
 An RA may mark that same in-scope supply request fulfilled. RAs cannot fulfill requests outside their active section assignment, and cannot fulfill rejected or cancelled requests.
+
+Livingston-Alexander residents (stable catalog code `livingston-alexander`) cannot order toilet paper. The server filters that catalog item for affected students and rejects tampered creates with `SUPPLY_ITEM_NOT_AVAILABLE_FOR_HOUSING`. Effective housing uses the active trusted `HousingAssignment` first; self-reported `livingston-alexander` is restrictive only when the student has no trusted assignment and never grants request or chat access. Client building input is ignored. Historical toilet-paper order lines are preserved for student read and RA fulfillment.
 
 ### RA task access
 

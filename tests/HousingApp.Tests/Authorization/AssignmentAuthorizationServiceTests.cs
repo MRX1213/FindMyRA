@@ -20,6 +20,24 @@ public class AssignmentAuthorizationServiceTests
         return context;
     }
 
+    [Theory]
+    [InlineData(false, UserRole.RA)]
+    [InlineData(true, UserRole.Student)]
+    public async Task Stale_ra_identity_cannot_use_assignment_helpers(bool active, UserRole currentRole)
+    {
+        await using var context = CreateContext();
+        var ra = await context.UsersSet.SingleAsync(u => u.Id == DevelopmentSeedIds.RaNorthAId);
+        ra.IsActive = active;
+        ra.Role = currentRole;
+        await context.SaveChangesAsync();
+        var service = new AssignmentAuthorizationService(context);
+        Assert.False(await service.HasActiveRaSectionAssignmentAsync(ra.Id, DevelopmentSeedIds.NorthSectionAId));
+        Assert.Empty(await service.GetActiveRaSectionIdsAsync(ra.Id));
+        Assert.False(await service.CanAccessSectionAsync(ra.Id, UserRole.RA, DevelopmentSeedIds.NorthSectionAId));
+        Assert.False(await service.CanAccessSupplyRequestAsync(ra.Id, UserRole.RA, DevelopmentSeedIds.SampleRequest1Id));
+        Assert.False(await service.CanAccessSectionAsync(ra.Id, UserRole.HousingAdmin, DevelopmentSeedIds.SouthSectionBId));
+    }
+
     [Fact]
     public async Task Student_with_active_assignment_can_access_own_section()
     {

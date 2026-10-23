@@ -18,7 +18,19 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
         builder.Property(x => x.UniversityUserId).HasMaxLength(64).IsRequired();
         builder.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.FirstName).HasMaxLength(100);
+        builder.Property(x => x.LastName).HasMaxLength(100);
+        builder.Property(x => x.ClassStanding).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.SelfReportedHouseCode).HasMaxLength(64);
+        builder.Property(x => x.SelfReportedFloorCode).HasMaxLength(64);
+        builder.Property(x => x.SelfReportedRoomCode).HasMaxLength(64);
+        builder.Property(x => x.SelfReportedBedLocationCode).HasMaxLength(64);
         builder.Property(x => x.Role).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.IsOwner).IsRequired();
+        builder.HasIndex(x => x.IsOwner)
+            .IsUnique()
+            .HasFilter("\"IsOwner\" = TRUE")
+            .HasDatabaseName("UX_users_SingleOwner");
     }
 }
 
@@ -31,6 +43,7 @@ public class EmailLoginChallengeConfiguration : IEntityTypeConfiguration<EmailLo
         builder.Property(x => x.NormalizedEmail).HasMaxLength(256).IsRequired();
         builder.Property(x => x.CodeHash).HasMaxLength(64).IsRequired();
         builder.Property(x => x.RequestIpHash).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.Purpose).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.ConsumedAt).IsConcurrencyToken();
         builder.Property(x => x.FailedAttempts).IsConcurrencyToken();
         builder.HasIndex(x => new { x.NormalizedEmail, x.CreatedAt });
@@ -52,6 +65,11 @@ public class ResidenceHallConfiguration : IEntityTypeConfiguration<ResidenceHall
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Campus).HasMaxLength(200).IsRequired();
         builder.Property(x => x.ResidentialCommunity).HasMaxLength(100);
+        builder.Property(x => x.CatalogHouseCode).HasMaxLength(64);
+        builder.HasIndex(x => x.CatalogHouseCode)
+            .IsUnique()
+            .HasFilter("\"CatalogHouseCode\" IS NOT NULL")
+            .HasDatabaseName("UX_residence_halls_CatalogHouseCode");
     }
 }
 
@@ -73,6 +91,13 @@ public class HousingAssignmentConfiguration : IEntityTypeConfiguration<HousingAs
         builder.ToTable("housing_assignments");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.ApprovedHouseCode).HasMaxLength(64);
+        builder.Property(x => x.ApprovedFloorCode).HasMaxLength(64);
+        builder.Property(x => x.ApprovedRoomCode).HasMaxLength(64);
+        builder.Property(x => x.ApprovedBedLocationCode).HasMaxLength(64);
+        builder.Property(x => x.ApprovedClassStanding).HasMaxLength(32);
+        builder.HasIndex(x => x.UserId).IsUnique()
+            .HasFilter("\"Status\" = 'Active'").HasDatabaseName("UX_housing_assignments_ActiveUser");
         builder.HasIndex(x => new { x.UserId, x.Status });
         builder.HasOne(x => x.User).WithMany(x => x.HousingAssignments).HasForeignKey(x => x.UserId);
         builder.HasOne(x => x.Section).WithMany(x => x.HousingAssignments).HasForeignKey(x => x.SectionId);
@@ -241,6 +266,57 @@ public class NotificationPreferenceConfiguration : IEntityTypeConfiguration<Noti
         builder.ToTable("notification_preferences");
         builder.HasKey(x => x.UserId);
         builder.HasOne(x => x.User).WithOne(x => x.NotificationPreference).HasForeignKey<NotificationPreference>(x => x.UserId);
+    }
+}
+
+public class InAppNotificationConfiguration : IEntityTypeConfiguration<InAppNotification>
+{
+    public void Configure(EntityTypeBuilder<InAppNotification> builder)
+    {
+        builder.ToTable("in_app_notifications");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.EventType).HasConversion<string>().HasMaxLength(64);
+        builder.Property(x => x.Title).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Body).HasMaxLength(500).IsRequired();
+        builder.Property(x => x.DeepLinkPath).HasMaxLength(260).IsRequired();
+        builder.Property(x => x.DedupKey).HasMaxLength(160).IsRequired();
+        builder.HasIndex(x => x.DedupKey).IsUnique();
+        builder.HasIndex(x => new { x.RecipientUserId, x.CreatedAt });
+        builder.HasIndex(x => new { x.RecipientUserId, x.IsRead });
+        builder.HasOne(x => x.Recipient).WithMany().HasForeignKey(x => x.RecipientUserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class NotificationOutboxEntryConfiguration : IEntityTypeConfiguration<NotificationOutboxEntry>
+{
+    public void Configure(EntityTypeBuilder<NotificationOutboxEntry> builder)
+    {
+        builder.ToTable("notification_outbox");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.LastError).HasMaxLength(500);
+        builder.HasIndex(x => x.NotificationId).IsUnique();
+        builder.HasIndex(x => new { x.Status, x.NextAttemptAt });
+        builder.HasOne(x => x.Notification)
+            .WithOne(x => x.OutboxEntry)
+            .HasForeignKey<NotificationOutboxEntry>(x => x.NotificationId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class DevicePushTokenConfiguration : IEntityTypeConfiguration<DevicePushToken>
+{
+    public void Configure(EntityTypeBuilder<DevicePushToken> builder)
+    {
+        builder.ToTable("device_push_tokens");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Platform).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.DeviceId).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.TokenHash).HasMaxLength(128).IsRequired();
+        builder.Property(x => x.TokenCiphertext).HasMaxLength(4096).IsRequired();
+        builder.HasIndex(x => new { x.UserId, x.DeviceId }).IsUnique();
+        builder.HasIndex(x => x.TokenHash);
+        builder.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

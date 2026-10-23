@@ -9,10 +9,29 @@ public class User
     public string Email { get; set; } = string.Empty;
     public string NormalizedEmail { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
+    public string? FirstName { get; set; }
+    public string? LastName { get; set; }
+    public ClassStanding? ClassStanding { get; set; }
+    public DateTimeOffset? OnboardingCompletedAt { get; set; }
+    /// <summary>
+    /// Self-reported housing selection codes. Never treated as a trusted HousingAssignment.
+    /// </summary>
+    public string? SelfReportedHouseCode { get; set; }
+    public string? SelfReportedFloorCode { get; set; }
+    public string? SelfReportedRoomCode { get; set; }
+    public string? SelfReportedBedLocationCode { get; set; }
     public UserRole Role { get; set; }
+    /// <summary>
+    /// Singleton platform owner. Immutable identity for owner-admin APIs; never inferred from client role.
+    /// </summary>
+    public bool IsOwner { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
+
+    public bool IsOnboardingComplete => OnboardingCompletedAt is not null;
+
+    public bool NeedsOnboarding => Role == UserRole.Student && OnboardingCompletedAt is null;
 
     public ICollection<HousingAssignment> HousingAssignments { get; set; } = [];
     public ICollection<StaffAssignment> StaffAssignments { get; set; } = [];

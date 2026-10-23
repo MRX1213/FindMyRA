@@ -83,6 +83,7 @@ public static class AuthorizationServiceCollectionExtensions
     {
         services.AddScoped<IAuthorizationHandler, SectionAccessHandler>();
         services.AddScoped<IAuthorizationHandler, SupplyRequestAccessHandler>();
+        services.AddScoped<IAuthorizationHandler, OwnerAuthorizationHandler>();
         return services;
     }
 }
