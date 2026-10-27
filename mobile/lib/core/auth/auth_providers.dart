@@ -1,5 +1,6 @@
 import 'package:findmyra_mobile/core/auth/auth_repository.dart';
 import 'package:findmyra_mobile/core/config/app_config.dart';
+import 'package:findmyra_mobile/core/push/push_providers.dart';
 import 'package:findmyra_mobile/core/theme/app_theme_mode.dart';
 import 'package:findmyra_mobile/shared/models/auth_models.dart';
 import 'package:findmyra_mobile/shared/models/housing_catalog_models.dart';
@@ -8,8 +9,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final appConfigProvider =
     Provider<AppConfig>((ref) => AppConfig.fromEnvironment());
 
+/// Optional realtime teardown registered by app bootstrap (avoids import cycles).
+Future<void> Function()? realtimeSessionTeardown;
+
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return AuthRepository(config: ref.watch(appConfigProvider));
+  return AuthRepository(
+      config: ref.watch(appConfigProvider),
+      beforeSessionChange: () async {
+        await ref.read(pushMessagingServiceProvider).onLogoutOrAccountSwitch();
+        await realtimeSessionTeardown?.call();
+      });
 });
 
 class AuthState {

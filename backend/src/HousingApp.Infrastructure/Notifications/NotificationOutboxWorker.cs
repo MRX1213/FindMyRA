@@ -15,7 +15,7 @@ public sealed class NotificationOutboxWorker(
     IServiceScopeFactory scopeFactory,
     ILogger<NotificationOutboxWorker> logger) : BackgroundService
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
+    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

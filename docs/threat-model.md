@@ -60,7 +60,13 @@
 
 **Mitigations:** `.env.example` only; environment-injected secrets; production secret store required before deployment.
 
-## 11. SQL injection through request fields
+## 11. Email OTP brute force and concurrent replay
+
+**Mitigations:** `EmailLogin:MaxVerificationAttempts` defaults to five. The Development configuration explicitly overrides it to ten; integration security fixtures explicitly select five rather than inheriting that development policy. The final failed attempt consumes the challenge, and a correct code cannot revive it. Cooldown does not reset attempts; a newly issued challenge invalidates prior codes. Expiry and one-time consumption remain enforced.
+
+Both `FailedAttempts` and `ConsumedAt` are optimistic concurrency tokens. Failed verification updates that lose a race reload and retry within the configured attempt budget, so simultaneous incorrect guesses cannot silently disappear from the counter. Correct-code consumption conflicts fail closed before issuing tokens. Local disposable-PostgreSQL regression tests force overlapping saves, cover both orderings of the final incorrect/correct race, and assert one persisted session at most for concurrent correct verification.
+
+## 12. SQL injection through request fields
 
 **Risk:** A malicious student submits quotes, comments, stacked statements, or time-delay expressions through supply-request notes or item identifiers.
 

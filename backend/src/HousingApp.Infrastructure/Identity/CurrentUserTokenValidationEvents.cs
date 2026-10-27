@@ -8,11 +8,31 @@ namespace HousingApp.Infrastructure.Identity;
 /// <summary>Revalidate identity and its persisted session on every bearer-authenticated request.</summary>
 public sealed class CurrentUserTokenValidationEvents(HousingDbContext dbContext, TimeProvider timeProvider) : JwtBearerEvents
 {
+    public override Task MessageReceived(MessageReceivedContext context)
+    {
+        // SignalR WebSockets cannot send Authorization headers; allow access_token only on the messaging hub.
+        // Exception middleware logs Path only (not Query), so the query bearer is not written to error logs.
+        var path = context.HttpContext.Request.Path;
+        if (!path.StartsWithSegments("/hubs/messaging"))
+        {
+            return Task.CompletedTask;
+        }
+
+        var accessToken = context.Request.Query["access_token"].ToString();
+        if (!string.IsNullOrEmpty(accessToken))
+        {
+            context.Token = accessToken;
+        }
+
+        return Task.CompletedTask;
+    }
+
     public override async Task TokenValidated(TokenValidatedContext context)
     {
         var principal = context.Principal;
-        if (!Guid.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
-            !Guid.TryParse(principal?.FindFirstValue("sid"), out var sessionId))
+        var hasUserId = Guid.TryParse(principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) ||
+            Guid.TryParse(principal?.FindFirstValue("sub"), out userId);
+        if (!hasUserId || !Guid.TryParse(principal?.FindFirstValue("sid"), out var sessionId))
         {
             context.Fail("Invalid identity or session.");
             return;

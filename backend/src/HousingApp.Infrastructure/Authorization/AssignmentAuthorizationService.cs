@@ -94,38 +94,81 @@ public class AssignmentAuthorizationService : IAssignmentAuthorizationService
         var conversation = await _dbContext.ConversationsSet
             .AsNoTracking()
             .Where(c => c.Id == conversationId && c.IsActive)
-            .Select(c => new { c.SectionId, c.Type })
+            .Select(c => new { c.SectionId, c.ResidenceHallId, c.Type })
             .FirstOrDefaultAsync(cancellationToken);
         if (conversation is null)
         {
             return false;
         }
 
+        var now = DateTimeOffset.UtcNow;
         var isMember = await _dbContext.ConversationMembersSet.AnyAsync(
             m => m.ConversationId == conversationId && m.UserId == userId && m.LeftAt == null,
             cancellationToken);
-        if (conversation.Type != ConversationType.SectionGroup)
+
+        if (isMember && conversation.Type == ConversationType.Direct && conversation.SectionId is { } directSectionId)
         {
-            return isMember;
+            return await _dbContext.ConversationsSet
+                .AsNoTracking()
+                .Where(item => item.Id == conversationId)
+                .AnyAsync(item =>
+                    item.Members.Count(member => member.LeftAt == null) == 2 &&
+                    item.Members.Any(member =>
+                        member.LeftAt == null && member.User.IsActive && member.User.Role == UserRole.Student &&
+                        _dbContext.HousingAssignmentsSet.Any(assignment =>
+                            assignment.UserId == member.UserId && assignment.SectionId == directSectionId &&
+                            assignment.Status == AssignmentStatus.Active && assignment.StartsAt <= now &&
+                            (assignment.EndsAt == null || assignment.EndsAt > now))) &&
+                    item.Members.Any(member =>
+                        member.LeftAt == null && member.User.IsActive && member.User.Role == UserRole.RA &&
+                        _dbContext.StaffAssignmentsSet.Any(assignment =>
+                            assignment.UserId == member.UserId && assignment.SectionId == directSectionId &&
+                            assignment.Status == AssignmentStatus.Active && assignment.StartsAt <= now &&
+                            (assignment.EndsAt == null || assignment.EndsAt > now))),
+                    cancellationToken);
         }
 
-        if (role == UserRole.HousingAdmin)
+        if (isMember && conversation.Type == ConversationType.RaDirect)
+        {
+            return role == UserRole.RA &&
+                await HasAnyActiveRaAssignmentAsync(userId, now, cancellationToken) &&
+                await _dbContext.ConversationsSet.AnyAsync(item => item.Id == conversationId &&
+                    item.Members.Count(member => member.LeftAt == null) == 2 &&
+                    item.Members.All(member => member.LeftAt != null ||
+                        (member.User.IsActive && member.User.Role == UserRole.RA &&
+                         _dbContext.StaffAssignmentsSet.Any(assignment => assignment.UserId == member.UserId &&
+                            assignment.SectionId != null && assignment.Status == AssignmentStatus.Active &&
+                            assignment.StartsAt <= now && (assignment.EndsAt == null || assignment.EndsAt > now)))),
+                    cancellationToken);
+        }
+
+        if (isMember && conversation.Type == ConversationType.BuildingRaGroup &&
+            conversation.ResidenceHallId is { } residenceHallId)
+        {
+            return role == UserRole.RA &&
+                await HasActiveRaHallAssignmentAsync(userId, residenceHallId, now, cancellationToken);
+        }
+
+        if (isMember && conversation.Type != ConversationType.SectionGroup)
         {
             return true;
         }
 
-        if (conversation.SectionId is not { } sectionId)
+        if (conversation.Type == ConversationType.SectionGroup)
         {
-            return false;
+            if (role == UserRole.HousingAdmin)
+            {
+                return true;
+            }
+
+            if ((role == UserRole.RD || isMember) && conversation.SectionId is { } sectionId &&
+                await CanAccessSectionAsync(userId, role, sectionId, cancellationToken))
+            {
+                return true;
+            }
         }
 
-        return role switch
-        {
-            UserRole.RD => await CanAccessSectionAsync(userId, role, sectionId, cancellationToken),
-            UserRole.Student or UserRole.RA => isMember &&
-                await CanAccessSectionAsync(userId, role, sectionId, cancellationToken),
-            _ => false
-        };
+        return false;
     }
 
     public async Task<Guid?> GetActiveStudentSectionIdAsync(Guid userId, CancellationToken cancellationToken = default)
@@ -170,6 +213,25 @@ public class AssignmentAuthorizationService : IAssignmentAuthorizationService
     private Task<bool> HasCurrentIdentityAsync(Guid userId, UserRole role, CancellationToken cancellationToken) =>
         _dbContext.UsersSet.AsNoTracking().AnyAsync(
             u => u.Id == userId && u.IsActive && u.Role == role, cancellationToken);
+
+    private Task<bool> HasAnyActiveRaAssignmentAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        _dbContext.UsersSet.AnyAsync(user => user.Id == userId && user.IsActive && user.Role == UserRole.RA &&
+            _dbContext.StaffAssignmentsSet.Any(assignment => assignment.UserId == userId && assignment.SectionId != null &&
+                assignment.Status == AssignmentStatus.Active && assignment.StartsAt <= now &&
+                (assignment.EndsAt == null || assignment.EndsAt > now)), cancellationToken);
+
+    private Task<bool> HasActiveRaHallAssignmentAsync(
+        Guid userId,
+        Guid residenceHallId,
+        DateTimeOffset now,
+        CancellationToken cancellationToken) =>
+        _dbContext.UsersSet.AnyAsync(user =>
+            user.Id == userId && user.IsActive && user.Role == UserRole.RA &&
+            _dbContext.StaffAssignmentsSet.Any(assignment =>
+                assignment.UserId == userId && assignment.ResidenceHallId == residenceHallId &&
+                assignment.SectionId != null && assignment.Status == AssignmentStatus.Active &&
+                assignment.StartsAt <= now && (assignment.EndsAt == null || assignment.EndsAt > now)),
+            cancellationToken);
 
     private Task<bool> HasRdSectionAccessAsync(Guid userId, Guid sectionId, CancellationToken cancellationToken)
     {

@@ -36,23 +36,46 @@ class PushMessagingService {
   PushSetupState get state => _state;
   int get foregroundSignalCount => _foregroundSignalCount;
 
-  Future<PushSetupState> start() async {
+  Future<PushSetupState>? _starting;
+  bool _started = false;
+  bool _suspended = false;
+  int _session = 0;
+  PushIncomingMessage? _pendingTap;
+  Future<void> _tokenWork = Future.value();
+
+  Future<PushSetupState> start({bool requestPermission = true}) {
+    if (_started) return _registerCurrentToken().then((_) => _state);
+    return _starting ??= _start(requestPermission).catchError((Object _) {
+      return _state = PushSetupState(
+          isClientConfigured: _state.isClientConfigured,
+          isActive: false,
+          statusMessage: 'Notifications unavailable. Try enabling them again.');
+    }).whenComplete(() => _starting = null);
+  }
+
+  Future<PushSetupState> _start(bool requestPermission) async {
+    final session = _session;
     _state = await _gateway.initialize();
-    if (!_state.isActive) {
+    if (!_state.isActive || session != _session || _suspended) {
       return _state;
     }
 
-    final permitted = await _gateway.requestPermission();
+    final permitted = requestPermission
+        ? await _gateway.requestPermission()
+        : await _gateway.hasPermission();
+    if (session != _session || _suspended) return _state;
     if (!permitted) {
+      _pendingTap ??= await _gateway.getInitialMessage();
       _state = const PushSetupState(
         isClientConfigured: true,
         isActive: false,
-        statusMessage: 'Notification permission was not granted.',
+        statusMessage:
+            'Enable notifications to allow device alerts. If denied, use Android app settings.',
       );
       return _state;
     }
 
-    await _registerCurrentToken();
+    _started = true;
     _subscriptions.add(_gateway.onTokenRefresh.listen((token) async {
       if (!_isAuthenticated()) {
         return;
@@ -63,7 +86,7 @@ class PushMessagingService {
     // Foreground: do not present a second local notification banner.
     // In-app inbox already holds the durable row; only count a silent signal.
     _subscriptions.add(_gateway.onForegroundMessage.listen((_) {
-      _foregroundSignalCount += 1;
+      if (!_suspended && _isAuthenticated()) _foregroundSignalCount += 1;
     }));
 
     _subscriptions.add(_gateway.onMessageOpenedApp.listen(_handleTap));
@@ -71,22 +94,39 @@ class PushMessagingService {
     if (initial != null) {
       _handleTap(initial);
     }
+    await _registerCurrentToken();
 
     return _state;
   }
 
   Future<void> onAuthenticated() async {
-    if (!_state.isActive && _state.isClientConfigured) {
-      await start();
-      return;
-    }
-    if (_state.isActive) {
+    _suspended = false;
+    if (_starting != null) await _starting;
+    if (!_started) {
+      await start(requestPermission: false);
+    } else {
       await _registerCurrentToken();
     }
+    final pending = _pendingTap;
+    _pendingTap = null;
+    if (pending != null) _handleTap(pending);
   }
 
   Future<void> onLogoutOrAccountSwitch() async {
+    _suspended = true;
+    _session++;
+    _pendingTap = null;
+    if (_starting != null) await _starting;
+    await _tokenWork;
     await _tokenApi.unlinkCurrentDevice();
+    try {
+      await _gateway.revokeToken();
+    } catch (_) {}
+    await dispose();
+    _state = PushSetupState(
+        isClientConfigured: _state.isClientConfigured,
+        isActive: false,
+        statusMessage: "Notifications unlinked from this account.");
   }
 
   Future<void> dispose() async {
@@ -94,41 +134,64 @@ class PushMessagingService {
       await sub.cancel();
     }
     _subscriptions.clear();
+    _started = false;
   }
 
   Future<void> _registerCurrentToken() async {
-    if (!_isAuthenticated()) {
+    if (_suspended || !_isAuthenticated()) {
       return;
     }
-    final token = await _gateway.getToken();
+    final session = _session;
+    String? token;
+    try {
+      token = await _gateway.getToken();
+    } catch (_) {
+      return;
+    }
+    if (session != _session || _suspended) return;
     if (token == null || token.isEmpty) {
       return;
     }
     await _registerToken(token);
   }
 
-  Future<void> _registerToken(String token) async {
+  Future<void> _registerToken(String token) {
+    final session = _session;
+    return _tokenWork = _tokenWork.then((_) async {
+      if (_suspended || session != _session || !_isAuthenticated()) return;
+      await _sendToken(token);
+    });
+  }
+
+  Future<void> _sendToken(String token) async {
     final platform = _platformOverride ?? _platformLabel();
     if (platform == null) {
       return;
     }
     try {
       final result = await _tokenApi.register(platform: platform, token: token);
-      if (!result.pushDeliveryEnabled) {
-        _state = PushSetupState(
-          isClientConfigured: _state.isClientConfigured,
-          isActive: _state.isActive,
-          statusMessage: result.setupStatus ??
-              'Device token registered; server push delivery is still disabled.',
-        );
-      }
-    } catch (error) {
-      debugPrint('Push token registration failed: $error');
+      _state = PushSetupState(
+          isClientConfigured: true,
+          isActive: _started,
+          statusMessage: !result.registered
+              ? 'Device registration was not accepted. Try again.'
+              : result.pushDeliveryEnabled
+                  ? 'Device registered for notifications.'
+                  : 'Device registered; server push delivery is disabled.');
+    } catch (_) {
+      // Never log Dio errors: request data may contain private tokens.
+      _state = PushSetupState(
+          isClientConfigured: true,
+          isActive: _started,
+          statusMessage:
+              'Device registration failed. Try enabling notifications again.');
     }
   }
 
   void _handleTap(PushIncomingMessage message) {
+    if (_suspended) return;
     if (!_isAuthenticated()) {
+      _pendingTap = message;
       return;
     }
     final location = resolvePushLocation(message.deepLinkPath);

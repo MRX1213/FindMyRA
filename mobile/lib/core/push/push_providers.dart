@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:findmyra_mobile/core/auth/auth_providers.dart';
-import 'package:findmyra_mobile/core/config/app_config.dart';
 import 'package:findmyra_mobile/core/push/firebase_push_messaging_gateway.dart';
 import 'package:findmyra_mobile/core/push/push_client_config.dart';
 import 'package:findmyra_mobile/core/push/push_messaging_service.dart';
@@ -22,7 +21,8 @@ final pushTokenApiProvider = Provider<PushTokenApi>((ref) {
   );
 });
 
-final pushMessagingServiceProvider = Provider<PushMessagingService>((ref) {
+final Provider<PushMessagingService> pushMessagingServiceProvider =
+    Provider<PushMessagingService>((ref) {
   final config = PushClientConfig.fromEnvironment;
   final gateway = createDefaultPushGateway(config);
   final service = PushMessagingService(

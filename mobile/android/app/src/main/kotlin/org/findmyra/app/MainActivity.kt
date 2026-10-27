@@ -1,4 +1,4 @@
-package com.example.findmyra_mobile
+package org.findmyra.app
 
 import io.flutter.embedding.android.FlutterActivity
 

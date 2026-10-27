@@ -1,4 +1,5 @@
 using HousingApp.Api.Extensions;
+using HousingApp.Api.Messaging;
 using HousingApp.Application;
 using HousingApp.Application.Common.Interfaces;
 using HousingApp.Domain.Entities;
@@ -18,7 +19,8 @@ public class ConversationsController(
     HousingDbContext dbContext,
     ICurrentUserService currentUserService,
     IAssignmentAuthorizationService assignmentAuthorizationService,
-    INotificationDispatchService notificationDispatchService) : ControllerBase
+    INotificationDispatchService notificationDispatchService,
+    IChatChangePublisher chatChangePublisher) : ControllerBase
 {
     [HttpGet("section-group-options")]
     [Authorize(Policy = AuthorizationPolicies.StaffOrAdmin)]
@@ -684,7 +686,10 @@ public class ConversationsController(
         Guid conversationId,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool latest = false,
+        [FromQuery] DateTimeOffset? before = null,
+        [FromQuery] Guid? beforeId = null)
     {
         if (currentUserService.UserId is not { } userId)
         {
@@ -705,12 +710,21 @@ public class ConversationsController(
                 HttpContext);
         }
 
-        var messages = await dbContext.Messages
-            .AsNoTracking()
-            .Where(message => message.ConversationId == conversationId && message.DeletedAt == null)
-            .OrderBy(message => message.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
+        if ((beforeId.HasValue && !before.HasValue) || ((before.HasValue || beforeId.HasValue) && !latest))
+            return ControllerExtensions.BadRequestError("INVALID_CURSOR", "History cursors require latest=true and beforeId requires before.", HttpContext);
+
+        var query = dbContext.Messages.AsNoTracking()
+            .Where(message => message.ConversationId == conversationId && message.DeletedAt == null);
+        if (before is { } timestamp)
+            query = query.Where(message => message.CreatedAt < timestamp ||
+                (beforeId.HasValue && message.CreatedAt == timestamp && message.Id.CompareTo(beforeId.Value) < 0));
+        var window = latest
+            ? query.OrderByDescending(message => message.CreatedAt).ThenByDescending(message => message.Id)
+                .Skip((page - 1) * pageSize).Take(pageSize)
+                .OrderBy(message => message.CreatedAt).ThenBy(message => message.Id)
+            : query.OrderBy(message => message.CreatedAt).ThenBy(message => message.Id)
+                .Skip((page - 1) * pageSize).Take(pageSize).OrderBy(message => message.CreatedAt).ThenBy(message => message.Id);
+        var messages = await window
             .Select(message => new
             {
                 message.Id,
@@ -761,6 +775,9 @@ public class ConversationsController(
             userId,
             cancellationToken);
         await dbContext.SaveChangesAsync(cancellationToken);
+        await PublishChatChangedBestEffortAsync(
+            new ChatChanged(conversationId, message.Id, "created", message.CreatedAt),
+            cancellationToken);
 
         var senderName = await dbContext.UsersSet.Where(user => user.Id == userId)
             .Select(user => user.DisplayName).SingleAsync(cancellationToken);
@@ -819,6 +836,9 @@ public class ConversationsController(
         message.Body = body;
         message.EditedAt = DateTimeOffset.UtcNow;
         await dbContext.SaveChangesAsync(cancellationToken);
+        await PublishChatChangedBestEffortAsync(
+            new ChatChanged(conversationId, message.Id, "edited", message.EditedAt.Value),
+            cancellationToken);
 
         var senderName = await dbContext.UsersSet
             .Where(user => user.Id == userId)
@@ -834,6 +854,18 @@ public class ConversationsController(
             message.CreatedAt,
             message.EditedAt
         });
+    }
+
+    private async Task PublishChatChangedBestEffortAsync(ChatChanged change, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await chatChangePublisher.PublishAsync(change, cancellationToken);
+        }
+        catch
+        {
+            // Best-effort hint after commit: never fail REST or duplicate push/outbox work.
+        }
     }
 
     private Task<bool> HasAnyActiveRaAssignment(Guid userId, DateTimeOffset now, CancellationToken cancellationToken) =>

@@ -7,9 +7,8 @@ import 'package:findmyra_mobile/core/push/push_messaging_gateway.dart';
 import 'package:findmyra_mobile/core/push/push_models.dart';
 import 'package:flutter/foundation.dart';
 
-/// FCM gateway for Android + iOS (APNs through FCM). Only constructed when
-/// [PushClientConfig.hasCompleteOptions] is true — never fabricates credentials.
-class FirebasePushMessagingGateway implements PushMessagingGateway {
+/// Android uses the default app produced by the Google services Gradle plugin.
+class FirebasePushMessagingGateway extends PushMessagingGateway {
   FirebasePushMessagingGateway(this._config);
 
   final PushClientConfig _config;
@@ -17,38 +16,38 @@ class FirebasePushMessagingGateway implements PushMessagingGateway {
 
   @override
   Future<PushSetupState> initialize() async {
-    if (!_config.hasCompleteOptions) {
+    if (!_config.enabled) {
       return _config.disabledState;
     }
 
     try {
       if (Firebase.apps.isEmpty) {
         await Firebase.initializeApp(
-          options: FirebaseOptions(
-            apiKey: _config.apiKey,
-            appId: _config.appId,
-            messagingSenderId: _config.messagingSenderId,
-            projectId: _config.projectId,
-            storageBucket: _config.storageBucket.isEmpty
-                ? null
-                : _config.storageBucket,
-            iosBundleId: _config.iosBundleId.isEmpty
-                ? null
-                : _config.iosBundleId,
-          ),
+          options: defaultTargetPlatform == TargetPlatform.android
+              ? null
+              : FirebaseOptions(
+                  apiKey: _config.apiKey,
+                  appId: _config.appId,
+                  messagingSenderId: _config.messagingSenderId,
+                  projectId: _config.projectId,
+                  storageBucket: _config.storageBucket.isEmpty
+                      ? null
+                      : _config.storageBucket,
+                  iosBundleId:
+                      _config.iosBundleId.isEmpty ? null : _config.iosBundleId,
+                ),
         );
       }
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
       _initialized = true;
       return const PushSetupState(
         isClientConfigured: true,
         isActive: true,
         statusMessage: 'Firebase Cloud Messaging client initialized.',
       );
-    } catch (error, stackTrace) {
-      debugPrint('FCM initialize failed; continuing without push: $error');
-      debugPrint('$stackTrace');
+    } catch (_) {
       _initialized = false;
-      return PushSetupState(
+      return const PushSetupState(
         isClientConfigured: true,
         isActive: false,
         statusMessage:
@@ -73,6 +72,23 @@ class FirebasePushMessagingGateway implements PushMessagingGateway {
   }
 
   @override
+  Future<bool> hasPermission() async {
+    if (!_initialized) return false;
+    final settings = await FirebaseMessaging.instance.getNotificationSettings();
+    return settings.authorizationStatus == AuthorizationStatus.authorized ||
+        settings.authorizationStatus == AuthorizationStatus.provisional;
+  }
+
+  @override
+  Future<void> revokeToken() async {
+    if (!_initialized) return;
+    await FirebaseMessaging.instance.setAutoInitEnabled(false);
+    // Backend FirebaseAdmin 3.7.0 targets Message.Token, not FID.
+    // ignore: deprecated_member_use
+    await FirebaseMessaging.instance.deleteToken();
+  }
+
+  @override
   Future<String?> getToken() async {
     if (!_initialized) {
       return null;
@@ -84,11 +100,17 @@ class FirebasePushMessagingGateway implements PushMessagingGateway {
         return null;
       }
     }
+    await FirebaseMessaging.instance.setAutoInitEnabled(true);
+    // Keep legacy registration tokens: the server uses FirebaseAdmin 3.7.0
+    // Message.Token, not the newer FID registration/send contract.
+    // ignore: deprecated_member_use
     return FirebaseMessaging.instance.getToken();
   }
 
   @override
   Stream<String> get onTokenRefresh => _initialized
+      // Legacy registration-token stream matches the server's Message.Token.
+      // ignore: deprecated_member_use
       ? FirebaseMessaging.instance.onTokenRefresh
       : const Stream.empty();
 
@@ -131,8 +153,21 @@ class FirebasePushMessagingGateway implements PushMessagingGateway {
 }
 
 PushMessagingGateway createDefaultPushGateway(PushClientConfig config) {
-  if (!config.hasCompleteOptions) {
-    return DisabledPushMessagingGateway(statusMessage: config.disabledState.statusMessage);
+  final supported = !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          (defaultTargetPlatform == TargetPlatform.iOS &&
+              config.hasCompleteOptions &&
+              config.iosBundleId.isNotEmpty));
+  if (!config.enabled || !supported) {
+    return DisabledPushMessagingGateway(
+        statusMessage: config.disabledState.statusMessage);
   }
   return FirebasePushMessagingGateway(config);
+}
+
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  if (Firebase.apps.isEmpty) await Firebase.initializeApp();
+  // Android displays the server notification payload itself. Never log payloads,
+  // navigate, register tokens, or create a duplicate local notification here.
 }

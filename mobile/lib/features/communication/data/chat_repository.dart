@@ -33,12 +33,42 @@ class ChatRepository {
         .toList();
   }
 
-  Future<List<ChatMessage>> fetchMessages(String conversationId) async {
+  Future<List<ChatMessage>> fetchMessages(String conversationId) =>
+      fetchLatestMessages(conversationId);
+
+  /// Latest window oldest-to-newest within the page (`latest=true`).
+  Future<List<ChatMessage>> fetchLatestMessages(
+    String conversationId, {
+    int pageSize = 50,
+  }) async {
     final response = await _dio.get<dynamic>(
       '/api/v1/conversations/$conversationId/messages',
+      queryParameters: {'latest': true, 'pageSize': pageSize},
       options: await _options(),
     );
-    final data = response.data;
+    return _parseMessages(response.data);
+  }
+
+  /// Older history exclusive tuple cursor (`before` + `beforeId`).
+  Future<List<ChatMessage>> fetchOlderMessages(
+    String conversationId,
+    ChatMessage before, {
+    int pageSize = 50,
+  }) async {
+    final response = await _dio.get<dynamic>(
+      '/api/v1/conversations/$conversationId/messages',
+      queryParameters: {
+        'latest': true,
+        'pageSize': pageSize,
+        'before': before.createdAt.toUtc().toIso8601String(),
+        'beforeId': before.id,
+      },
+      options: await _options(),
+    );
+    return _parseMessages(response.data);
+  }
+
+  List<ChatMessage> _parseMessages(dynamic data) {
     final items = data is List<dynamic>
         ? data
         : (data as Map<String, dynamic>)['items'] as List<dynamic>? ?? const [];

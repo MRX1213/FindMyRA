@@ -13,10 +13,9 @@ void main() {
   group('NotificationCopyTexts', () {
     test('matches exact privacy-safe bodies', () {
       expect(NotificationCopyTexts.chatBody, 'You have new message');
-      expect(
-          NotificationCopyTexts.supplySubmittedBody, 'you have a new request');
-      expect(
-          NotificationCopyTexts.supplyFulfilledBody, 'Your request was fulfilled');
+      expect(NotificationCopyTexts.supplySubmittedBody, 'You have new request');
+      expect(NotificationCopyTexts.supplyFulfilledBody,
+          'Your request was fulfilled');
       expect(NotificationCopyTexts.chatTitle, 'New message');
       expect(NotificationCopyTexts.supplySubmittedTitle, 'New request');
       expect(NotificationCopyTexts.supplyFulfilledTitle, 'Request update');
@@ -56,8 +55,7 @@ void main() {
       await service.dispose();
     });
 
-    test(
-        'registers token, unlinks on logout, ignores tap when unauthenticated',
+    test('registers token, unlinks on logout, ignores tap when unauthenticated',
         () async {
       final api = FakePushTokenApi();
       final navigations = <String>[];
@@ -88,6 +86,8 @@ void main() {
           body: 'Your request was fulfilled',
         ),
       );
+      // Broadcast streams deliver asynchronously, just like FlutterFire.
+      await Future<void>.delayed(Duration.zero);
       expect(service.foregroundSignalCount, 1);
       expect(navigations, isEmpty);
 
@@ -96,6 +96,7 @@ void main() {
           data: {'deepLinkPath': '/communication/abc'},
         ),
       );
+      await Future<void>.delayed(Duration.zero);
       expect(navigations, ['/communication']);
 
       authenticated = false;
@@ -104,10 +105,69 @@ void main() {
           data: {'deepLinkPath': '/requests/abc'},
         ),
       );
+      await Future<void>.delayed(Duration.zero);
       expect(navigations, ['/communication']);
 
       await service.onLogoutOrAccountSwitch();
       expect(api.unlinkCalls, 1);
+      await service.dispose();
+    });
+
+    test('concurrent starts install one foreground listener', () async {
+      final gateway =
+          FakePushGateway(token: 'private-token', permissionGranted: true);
+      final service = PushMessagingService(
+          gateway: gateway,
+          tokenApi: FakePushTokenApi(),
+          isAuthenticated: () => true,
+          platformOverride: 'Android');
+      await Future.wait([service.start(), service.start()]);
+      gateway.emitForeground(const PushIncomingMessage(data: {}));
+      await Future<void>.delayed(Duration.zero);
+      expect(service.foregroundSignalCount, 1);
+      await service.dispose();
+    });
+
+    test('logout revokes the private token and ignores later refresh events',
+        () async {
+      final gateway =
+          FakePushGateway(token: 'private-token', permissionGranted: true);
+      final api = FakePushTokenApi();
+      final service = PushMessagingService(
+          gateway: gateway,
+          tokenApi: api,
+          isAuthenticated: () => true,
+          platformOverride: 'Android');
+      await service.start();
+      await service.onLogoutOrAccountSwitch();
+      gateway.refresh.add('stale-private-token');
+      await Future<void>.delayed(Duration.zero);
+      expect(gateway.revokeCalls, 1);
+      expect(api.registerCalls, 1);
+      expect(api.unlinkCalls, 1);
+      await service.dispose();
+    });
+
+    test('cold-start tap waits for authentication then navigates once',
+        () async {
+      var authenticated = false;
+      final locations = <String>[];
+      final gateway =
+          FakePushGateway(token: 'private-token', permissionGranted: true)
+            ..initial = const PushIncomingMessage(
+                data: {'deepLinkPath': '/communication/abc'});
+      final service = PushMessagingService(
+          gateway: gateway,
+          tokenApi: FakePushTokenApi(),
+          isAuthenticated: () => authenticated,
+          onNavigate: locations.add,
+          platformOverride: 'Android');
+      await service.start();
+      expect(locations, isEmpty);
+      authenticated = true;
+      await service.onAuthenticated();
+      await service.onAuthenticated();
+      expect(locations, ['/communication']);
       await service.dispose();
     });
 
@@ -153,7 +213,7 @@ class FakePushTokenApi extends PushTokenApi {
   }
 }
 
-class FakePushGateway implements PushMessagingGateway {
+class FakePushGateway extends PushMessagingGateway {
   FakePushGateway({
     required this.token,
     required this.permissionGranted,
@@ -161,6 +221,15 @@ class FakePushGateway implements PushMessagingGateway {
 
   final String token;
   final bool permissionGranted;
+  int revokeCalls = 0;
+  PushIncomingMessage? initial;
+  final refresh = StreamController<String>.broadcast();
+
+  @override
+  Future<void> revokeToken() async {
+    revokeCalls++;
+  }
+
   final _foreground = StreamController<PushIncomingMessage>.broadcast();
   final _opened = StreamController<PushIncomingMessage>.broadcast();
 
@@ -175,10 +244,13 @@ class FakePushGateway implements PushMessagingGateway {
   Future<bool> requestPermission() async => permissionGranted;
 
   @override
+  Future<bool> hasPermission() async => permissionGranted;
+
+  @override
   Future<String?> getToken() async => token;
 
   @override
-  Stream<String> get onTokenRefresh => const Stream.empty();
+  Stream<String> get onTokenRefresh => refresh.stream;
 
   @override
   Stream<PushIncomingMessage> get onForegroundMessage => _foreground.stream;
@@ -187,7 +259,7 @@ class FakePushGateway implements PushMessagingGateway {
   Stream<PushIncomingMessage> get onMessageOpenedApp => _opened.stream;
 
   @override
-  Future<PushIncomingMessage?> getInitialMessage() async => null;
+  Future<PushIncomingMessage?> getInitialMessage() async => initial;
 
   void emitForeground(PushIncomingMessage message) => _foreground.add(message);
 

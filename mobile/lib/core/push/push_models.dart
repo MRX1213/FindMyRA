@@ -2,7 +2,7 @@
 /// Server is source of truth for delivery; these constants guard client tests only.
 class NotificationCopyTexts {
   static const chatBody = 'You have new message';
-  static const supplySubmittedBody = 'you have a new request';
+  static const supplySubmittedBody = 'You have new request';
   static const supplyFulfilledBody = 'Your request was fulfilled';
 
   static const chatTitle = 'New message';

@@ -10,6 +10,16 @@ namespace HousingApp.Tests.Services;
 public class NotificationOutboxWorkerTests
 {
     [Fact]
+    public void Poll_interval_is_ten_seconds()
+    {
+        var field = typeof(NotificationOutboxWorker).GetField(
+            "PollInterval",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(field);
+        Assert.Equal(TimeSpan.FromSeconds(10), (TimeSpan)field.GetValue(null)!);
+    }
+
+    [Fact]
     public async Task ProcessBatch_deactivates_invalid_tokens_and_marks_sent_when_delivery_succeeds()
     {
         await using var db = CreateDb();

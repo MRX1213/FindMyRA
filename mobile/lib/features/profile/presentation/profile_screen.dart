@@ -1,5 +1,6 @@
 import 'package:findmyra_mobile/core/auth/auth_providers.dart';
 import 'package:findmyra_mobile/core/auth/staff_access.dart';
+import 'package:findmyra_mobile/core/push/push_providers.dart';
 import 'package:findmyra_mobile/core/theme/app_theme.dart';
 import 'package:findmyra_mobile/core/theme/app_theme_mode.dart';
 import 'package:findmyra_mobile/core/theme/pitt_colors.dart';
@@ -105,13 +106,11 @@ class ProfileScreen extends ConsumerWidget {
                         children: [
                           if (canConfirmHousing(user))
                             ListTile(
-                              leading:
-                                  const Icon(Icons.fact_check_outlined),
+                              leading: const Icon(Icons.fact_check_outlined),
                               title: const Text('Housing confirmations'),
                               subtitle: const Text(
                                   'Review self-reported resident housing.'),
-                              trailing:
-                                  const Icon(Icons.chevron_right_rounded),
+                              trailing: const Icon(Icons.chevron_right_rounded),
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) =>
@@ -121,13 +120,12 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                           if (canManageUsers(user))
                             ListTile(
-                              leading: const Icon(
-                                  Icons.manage_accounts_outlined),
+                              leading:
+                                  const Icon(Icons.manage_accounts_outlined),
                               title: const Text('User administration'),
                               subtitle: const Text(
                                   'Search, create, and edit accounts.'),
-                              trailing:
-                                  const Icon(Icons.chevron_right_rounded),
+                              trailing: const Icon(Icons.chevron_right_rounded),
                               onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => const OwnerUsersScreen(),
@@ -191,27 +189,7 @@ class ProfileScreen extends ConsumerWidget {
                             ),
                           ),
                           const Divider(height: 28),
-                          const Row(
-                            children: [
-                              _PreferenceIcon(
-                                  icon: Icons.notifications_outlined),
-                              SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Notifications',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w700)),
-                                    SizedBox(height: 3),
-                                    Text(
-                                        'Preferences are coming in the next milestone.'),
-                                  ],
-                                ),
-                              ),
-                              Icon(Icons.chevron_right_rounded),
-                            ],
-                          ),
+                          const _NotificationOptIn(),
                         ],
                       ),
                     ),
@@ -254,6 +232,52 @@ class ProfileScreen extends ConsumerWidget {
         'RA' => 'Resident assistant',
         _ => value,
       };
+}
+
+class _NotificationOptIn extends ConsumerStatefulWidget {
+  const _NotificationOptIn();
+  @override
+  ConsumerState<_NotificationOptIn> createState() => _NotificationOptInState();
+}
+
+class _NotificationOptInState extends ConsumerState<_NotificationOptIn> {
+  bool _busy = false;
+  String? _status;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Notifications',
+          style: TextStyle(fontWeight: FontWeight.w700)),
+      Text(_status ??
+          'Allow private device alerts for messages and requests. '
+              'You can change permission in Android settings.'),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.notifications_outlined),
+        label: Text(_busy ? 'Enabling…' : 'Enable notifications'),
+        onPressed: _busy
+            ? null
+            : () async {
+                setState(() => _busy = true);
+                try {
+                  final service = ref.read(pushMessagingServiceProvider);
+                  await service.start();
+                  if (mounted) {
+                    setState(() => _status = service.state.statusMessage);
+                  }
+                } catch (_) {
+                  if (mounted) {
+                    setState(() =>
+                        _status = 'Notifications unavailable. Try again.');
+                  }
+                } finally {
+                  if (mounted) setState(() => _busy = false);
+                }
+              },
+      ),
+    ]);
+  }
 }
 
 class _ProfileDetail extends StatelessWidget {

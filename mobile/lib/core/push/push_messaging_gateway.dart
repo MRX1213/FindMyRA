@@ -2,9 +2,14 @@ import 'package:findmyra_mobile/core/push/push_models.dart';
 
 /// Abstraction over FCM so unit tests and credential-less builds never touch Firebase.
 abstract class PushMessagingGateway {
+  const PushMessagingGateway();
   Future<PushSetupState> initialize();
 
   Future<bool> requestPermission();
+
+  Future<bool> hasPermission() async => false;
+
+  Future<void> revokeToken() async {}
 
   Future<String?> getToken();
 
@@ -34,7 +39,7 @@ class PushIncomingMessage {
 }
 
 /// Default gateway used when Firebase client config is not supplied.
-class DisabledPushMessagingGateway implements PushMessagingGateway {
+class DisabledPushMessagingGateway extends PushMessagingGateway {
   const DisabledPushMessagingGateway({
     this.statusMessage =
         'Firebase client config is not supplied. Push stays disabled (no crash).',

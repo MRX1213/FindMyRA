@@ -214,6 +214,28 @@ public sealed class EmailLoginService
         EmailCodeVerifyRequest request,
         CancellationToken cancellationToken = default)
     {
+        // A rejected concurrent guess must still consume an attempt. Reload after a
+        // lost optimistic update; never overwrite a newer counter or consumption.
+        // Each conflict advances the persisted counter (or consumes the challenge),
+        // so the configured attempt budget also bounds the retries.
+        for (var retry = 0; retry < _options.MaxVerificationAttempts; retry++)
+        {
+            try
+            {
+                return await VerifyOnceAsync(request, cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _dbContext.ClearTrackedChanges();
+            }
+        }
+        return null;
+    }
+
+    private async Task<TokenResponse?> VerifyOnceAsync(
+        EmailCodeVerifyRequest request,
+        CancellationToken cancellationToken)
+    {
         var normalizedEmail = NormalizeEmail(request.Email);
         var now = _timeProvider.GetUtcNow();
         var challenge = await _dbContext.EmailLoginChallenges
@@ -245,14 +267,8 @@ public sealed class EmailLoginService
                 challenge.ConsumedAt = now;
             }
 
-            try
-            {
-                await _dbContext.SaveChangesAsync(cancellationToken);
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                return null;
-            }
+            // Let the caller retry a conflicting failed-attempt update against fresh state.
+            await _dbContext.SaveChangesAsync(cancellationToken);
             await AuditVerificationFailureAsync(challenge.UserId, challenge.Id, cancellationToken);
             return null;
         }

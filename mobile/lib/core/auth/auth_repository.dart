@@ -11,8 +11,10 @@ class AuthRepository {
     FlutterSecureStorage? secureStorage,
     Dio? dio,
     PushTokenApi? pushTokenApi,
+    Future<void> Function()? beforeSessionChange,
   })  : _secureStorage = secureStorage ?? const FlutterSecureStorage(),
         _pushTokenApi = pushTokenApi,
+        _beforeSessionChange = beforeSessionChange,
         _dio = dio ??
             Dio(
               BaseOptions(
@@ -29,6 +31,7 @@ class AuthRepository {
   final FlutterSecureStorage _secureStorage;
   final Dio _dio;
   final PushTokenApi? _pushTokenApi;
+  final Future<void> Function()? _beforeSessionChange;
 
   Future<List<DevUser>> fetchDevUsers() async {
     final response = await _dio.get<List<dynamic>>('/api/v1/auth/dev/users');
@@ -45,6 +48,7 @@ class AuthRepository {
     );
 
     final tokens = AuthTokens.fromJson(response.data!);
+    await _beforeSessionChange?.call();
     await _secureStorage.write(key: _accessTokenKey, value: tokens.accessToken);
     await _secureStorage.write(
         key: _refreshTokenKey, value: tokens.refreshToken);
@@ -66,6 +70,7 @@ class AuthRepository {
       data: {'challengeId': challengeId, 'email': email, 'code': code},
     );
     final tokens = AuthTokens.fromJson(response.data!);
+    await _beforeSessionChange?.call();
     await _secureStorage.write(key: _accessTokenKey, value: tokens.accessToken);
     await _secureStorage.write(
         key: _refreshTokenKey, value: tokens.refreshToken);
@@ -123,6 +128,7 @@ class AuthRepository {
 
   Future<void> logout() async {
     // Unlink push token while the access token is still available.
+    await _beforeSessionChange?.call();
     await _pushTokenApi?.unlinkCurrentDevice();
     await _secureStorage.delete(key: _accessTokenKey);
     await _secureStorage.delete(key: _refreshTokenKey);

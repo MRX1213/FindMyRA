@@ -25,7 +25,7 @@
 
 - [x] Membership-scoped conversation and message REST endpoints
 - [x] RA-owned group creation (one active group maximum), RD unlimited in-hall creation, and assignment-scoped membership controls
-- [ ] SignalR hub with authorization
+- [x] SignalR hub with authorization
 - [x] Mobile conversation list, threads, and text composer
 - [x] Mobile RA/RD group creation and eligible-student roster management
 

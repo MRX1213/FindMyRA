@@ -19,6 +19,9 @@ namespace HousingApp.Tests.Integration;
 public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 {
     private readonly string _databaseName = Guid.NewGuid().ToString();
+    private readonly int? _maxVerificationAttempts;
+    public CustomWebApplicationFactory() : this(5) { }
+    internal CustomWebApplicationFactory(int? maxVerificationAttempts) => _maxVerificationAttempts = maxVerificationAttempts;
     public TestLoginCodeEmailSender LoginCodeEmailSender { get; } = new();
 
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder)
@@ -26,6 +29,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
         builder.UseSetting("RateLimit:PermitLimit", "10000");
         builder.UseSetting("EmailLogin:AllowedDomains:0", "example.edu");
         builder.UseSetting("EmailLogin:CodeHashKey", "integration-test-email-code-key-32-characters");
+        // Development explicitly allows ten; security behavior tests exercise the source-default policy.
+        if (_maxVerificationAttempts is { } maxAttempts)
+            builder.UseSetting("EmailLogin:MaxVerificationAttempts", maxAttempts.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<ILoginCodeEmailQueue>();

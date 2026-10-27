@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:findmyra_mobile/core/auth/auth_providers.dart';
 import 'package:findmyra_mobile/features/communication/data/chat_models.dart';
 import 'package:findmyra_mobile/features/communication/data/chat_providers.dart';
@@ -374,14 +376,39 @@ class ConversationThreadScreen extends ConsumerStatefulWidget {
 class _ConversationThreadScreenState
     extends ConsumerState<ConversationThreadScreen> {
   bool _isSending = false;
+  final _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    if (widget.openRoster && widget.conversation.canManageMembers) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _showRoster();
-      });
+    _scrollController.addListener(_onScroll);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(liveMessagesProvider(widget.conversation.id).notifier)
+          .setVisible(true);
+      if (widget.openRoster && widget.conversation.canManageMembers) {
+        _showRoster();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    // Reverse list: maxScrollExtent is older history.
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 80) {
+      unawaited(ref
+          .read(liveMessagesProvider(widget.conversation.id).notifier)
+          .loadOlder());
     }
   }
 
@@ -391,7 +418,9 @@ class _ConversationThreadScreenState
       await ref
           .read(chatRepositoryProvider)
           .sendMessage(widget.conversation.id, body);
-      ref.invalidate(messagesProvider(widget.conversation.id));
+      await ref
+          .read(liveMessagesProvider(widget.conversation.id).notifier)
+          .refresh();
       ref.invalidate(conversationsProvider);
     } catch (_) {
       if (mounted) {
@@ -419,7 +448,9 @@ class _ConversationThreadScreenState
             message.id,
             editedBody,
           );
-      ref.invalidate(messagesProvider(widget.conversation.id));
+      await ref
+          .read(liveMessagesProvider(widget.conversation.id).notifier)
+          .refresh(messageId: message.id);
       ref.invalidate(conversationsProvider);
     } catch (_) {
       if (mounted) {
@@ -501,8 +532,10 @@ class _ConversationThreadScreenState
 
   @override
   Widget build(BuildContext context) {
-    final messages = ref.watch(messagesProvider(widget.conversation.id));
+    final messages = ref.watch(liveMessagesProvider(widget.conversation.id));
+    final connected = ref.watch(chatConnectionProvider).valueOrNull ?? true;
     final currentUserId = ref.watch(authControllerProvider).currentUser?.id;
+    final live = ref.read(liveMessagesProvider(widget.conversation.id).notifier);
 
     return Scaffold(
       appBar: AppBar(
@@ -534,15 +567,53 @@ class _ConversationThreadScreenState
       ),
       body: Column(
         children: [
+          if (!connected)
+            Material(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(child: Text('Reconnecting to live chat…')),
+                  ],
+                ),
+              ),
+            ),
+          if (live.refreshError != null && messages.hasValue)
+            Material(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child:
+                          Text('Could not refresh messages. Pull to retry.'),
+                    ),
+                    TextButton(
+                      onPressed: () => live.refresh(),
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Expanded(
             child: messages.when(
               data: (items) => items.isEmpty
                   ? const Center(child: Text('No messages yet. Say hello.'))
                   : RefreshIndicator(
-                      onRefresh: () => ref.refresh(
-                          messagesProvider(widget.conversation.id).future),
+                      onRefresh: () => live.refresh(),
                       child: ListView.builder(
+                        controller: _scrollController,
                         reverse: true,
+                        physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(12),
                         itemCount: items.length,
                         itemBuilder: (context, index) {
@@ -560,8 +631,7 @@ class _ConversationThreadScreenState
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (_, __) => Center(
                 child: OutlinedButton.icon(
-                  onPressed: () =>
-                      ref.invalidate(messagesProvider(widget.conversation.id)),
+                  onPressed: () => live.refresh(),
                   icon: const Icon(Icons.refresh),
                   label: const Text('Retry messages'),
                 ),

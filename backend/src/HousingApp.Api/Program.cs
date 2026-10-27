@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using System.Net;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using HousingApp.Api.Extensions;
+using HousingApp.Api.Messaging;
 using HousingApp.Api.Middleware;
 using HousingApp.Application;
 using HousingApp.Application.Services;
@@ -79,13 +81,21 @@ builder.Services.AddHealthChecks()
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<DevLoginRequestValidator>();
 
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<MessagingConnections>();
+builder.Services.AddScoped<IChatChangePublisher, ChatChangePublisher>();
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
     {
+        // Auth runs before this limiter so authenticated callers partition by user id.
         var partitionKey = context.User.Identity?.IsAuthenticated == true
-            ? context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous"
+            ? context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                ?? context.User.FindFirstValue("sub")
+                ?? context.Connection.RemoteIpAddress?.ToString()
+                ?? "anonymous"
             : context.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
 
         var permitLimit = builder.Configuration.GetValue("RateLimit:PermitLimit", 100);
@@ -113,10 +123,12 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseRateLimiter();
+// Authenticate before the global limiter so user partitions apply without weakening anonymous IP limits.
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
+app.MapHub<MessagingHub>("/hubs/messaging");
 app.MapHealthChecks("/health");
 
 app.Run();

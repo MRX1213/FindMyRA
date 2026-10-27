@@ -1,8 +1,7 @@
 import 'package:findmyra_mobile/core/push/push_messaging_gateway.dart';
 import 'package:findmyra_mobile/core/push/push_models.dart';
 
-/// Compile-time Firebase client switches. No fabricated project values — leave unset
-/// until real Firebase console config is supplied via `--dart-define`.
+/// Android reads native google-services resources. iOS requires real options.
 class PushClientConfig {
   const PushClientConfig({
     required this.enabled,
@@ -30,7 +29,7 @@ class PushClientConfig {
       projectId.isNotEmpty;
 
   static const PushClientConfig fromEnvironment = PushClientConfig(
-    enabled: bool.fromEnvironment('FIREBASE_PUSH_ENABLED', defaultValue: false),
+    enabled: bool.fromEnvironment('FIREBASE_PUSH_ENABLED', defaultValue: true),
     apiKey: String.fromEnvironment('FIREBASE_API_KEY'),
     appId: String.fromEnvironment('FIREBASE_APP_ID'),
     messagingSenderId: String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID'),
@@ -47,4 +46,5 @@ class PushClientConfig {
       );
 }
 
-typedef PushGatewayFactory = PushMessagingGateway Function(PushClientConfig config);
+typedef PushGatewayFactory = PushMessagingGateway Function(
+    PushClientConfig config);

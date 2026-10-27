@@ -38,7 +38,7 @@ Logical modules map to domain areas:
 | Inventory | Supply catalog |
 | Equipment | Asset tracking and checkout |
 | Announcements | Section and hall announcements |
-| Messaging | Conversations and messages (REST now, SignalR later) |
+| Messaging | Conversations and messages (REST + SignalR `ChatChanged` hints) |
 | Notifications | User notification preferences |
 | Auditing | Security and administrative audit events |
 
@@ -56,4 +56,4 @@ Entities include `Campus` on residence halls and time-bounded assignments rather
 
 ## Real-time messaging (planned)
 
-SignalR will deliver chat events after core authorization tests are stable. REST endpoints remain the source of truth for history and pagination.
+SignalR delivers generic chat change hints to eligible connections after successful REST commits. REST endpoints remain the source of truth for history and pagination.

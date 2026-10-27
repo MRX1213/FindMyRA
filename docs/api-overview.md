@@ -114,4 +114,4 @@ Task records already include optional related-entity fields so future task compl
 
 ## Planned endpoints
 
-Future milestones will add assignment administration, remaining supply status transitions, vacuum/equipment reservation APIs, richer task completion evidence, announcements, and notification preferences. SignalR real-time delivery will later complement the current REST chat API at `/hubs/messaging`.
+Future milestones will add assignment administration, remaining supply status transitions, vacuum/equipment reservation APIs, richer task completion evidence, announcements, and notification preferences. SignalR delivers authorized generic `ChatChanged` hints at `/hubs/messaging`; REST remains the source of truth for message bodies and history (see `docs/realtime-chat-contract.md`).
